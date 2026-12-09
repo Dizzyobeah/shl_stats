@@ -1,0 +1,19 @@
+# Dokploy: Create Service -> Compose, provider Git, Compose Path ./docker-compose.yml.
+# Before deploying, create a PostgreSQL database in the same Dokploy project and set in the compose app's
+# Environment tab:
+#   DATABASE_URL=postgresql://<user>:<password>@<internal host shown by Dokploy>:5432/<database>
+# Then add a domain (Domains tab) with container port 8501. All data lives in Postgres; the container has no volumes.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL to the Dokploy PostgreSQL connection URL}
+    expose:
+      - "8501"
+    networks: [dokploy-network]
+
+networks:
+  # Shared network Dokploy attaches its managed databases to
+  dokploy-network:
+    external: true

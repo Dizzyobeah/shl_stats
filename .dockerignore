@@ -1,0 +1,8 @@
+.venv
+.git
+__pycache__
+tests
+data
+.streamlit/secrets.toml
+*.md
+.vscode

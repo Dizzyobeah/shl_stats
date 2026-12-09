@@ -1,0 +1,102 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  body{margin:0;background:#121110;color:#f2f0ee;font:14px system-ui,sans-serif}
+  #bar{display:flex;gap:14px;align-items:center;padding:8px 4px}
+  button,select{background:#1d1b19;color:#f2f0ee;border:1px solid #45413c;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+  button{background:#ffe500;color:#000;border:0;font-weight:700;width:84px}
+  input[type=range]{flex:1;accent-color:#ffe500}
+  svg{display:block}
+  @media (max-width:640px){#bar{flex-wrap:wrap;gap:6px}#bar label{font-size:12px}input[type=range]{min-width:120px}}
+  html,body{overflow:hidden}
+  .name{fill:#f2f0ee;font-size:var(--fs);text-anchor:end;dominant-baseline:central}
+  .val{fill:#f2f0ee;font-size:var(--fs);font-weight:700;dominant-baseline:central}
+  #season{fill:#ffe500;font-weight:800;text-anchor:end;opacity:.5}
+</style>
+<div id="bar">
+  <button id="play">▶ Play</button>
+  <input id="scrub" type="range" min="0" value="0" step="any">
+  <label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+</div>
+<svg id="svg"></svg>
+<script>
+const D = __DATA__;            // {seasons, teams:{id:{name,counts,colour,logo}}}
+const NS = "http://www.w3.org/2000/svg", S = D.seasons.length, ids = Object.keys(D.teams);
+let W, H, ROW, LABEL, X0, BARMAX, LOGO;   // all derived from the window size in layout()
+const topN = ids.length;
+let phone = false, rows = 8, t = 0, playing = false, speed = 1, scaleMax = 5, last = performance.now();
+const $ = id => document.getElementById(id), svg = $("svg");
+const state = {};              // per-team animated state
+
+$("scrub").max = S - 1;
+function layout() {            // fit the chart to the current window; runs on load, resize and whenever the row count changes
+  W = innerWidth; H = Math.max(innerHeight - $("bar").offsetHeight - 6, 200);
+  ROW = Math.min(H / rows, 80); LOGO = ROW * 0.8;
+  phone = W < 640;               // narrow viewport = phone: smaller text, wider label column
+  const fs = Math.max(phone ? 9 : 11, ROW * 0.4);
+  LABEL = Math.min(W * (phone ? 0.28 : 0.16), fs * 8); X0 = LABEL + 12; BARMAX = Math.max(W - X0 - LOGO - fs * 3 - 20, 50);
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.style.setProperty("--fs", fs + "px");
+  for (const id in state) { const i = state[id].img; if (state[id].hasLogo) { i.setAttribute("width", LOGO); i.setAttribute("height", LOGO); } else i.setAttribute("r", LOGO / 2 - 2);
+    state[id].bar.setAttribute("height", ROW * 0.8); state[id].bar.setAttribute("y", ROW * 0.1); state[id].name.setAttribute("x", LABEL); }
+  season.setAttribute("x", W - 10); season.setAttribute("y", H - 8); season.style.fontSize = ROW * 1.6 + "px";
+}
+const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+
+for (const id of ids) {
+  const d = D.teams[id], g = el("g", {});
+  const bar = el("rect", {height: ROW - 8, rx: 4, fill: d.colour}, g);
+  const name = el("text", {class: "name", x: LABEL}, g); name.textContent = d.name;
+  let img;
+  if (d.logo) img = el("image", {href: d.logo, width: LOGO, height: LOGO, preserveAspectRatio: "xMidYMid meet"}, g);
+  else { img = el("circle", {r: LOGO / 2 - 2, fill: d.colour, stroke: "#fff"}, g); }
+  const val = el("text", {class: "val"}, g);
+  state[id] = {g, bar, name, img, val, y: null, op: 0, hasLogo: !!d.logo};
+}
+const season = el("text", {id: "season"});
+layout();
+
+function value(id, t) {
+  const c = D.teams[id].counts, k = Math.min(Math.floor(t), S - 1), f = t - k;
+  return c[k] + ((c[Math.min(k + 1, S - 1)] - c[k]) * f);   // continuous growth, no per-season steps
+}
+
+function frame(now) {
+  // the first rAF timestamp can precede performance.now(), so clamp dt to [0, 0.1]
+  const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1); last = now;
+  // 1× = one season per second
+  if (playing) { t += speed * dt; if (t >= S - 1) { t = S - 1; playing = false; $("play").textContent = "▶ Play"; } $("scrub").value = t; }
+  const vals = {}; let max = 0;
+  for (const id of ids) { vals[id] = value(id, t); max = Math.max(max, vals[id]); }
+  scaleMax += (Math.max(max * 1.08, 5) - scaleMax) * (1 - Math.exp(-dt * 5));
+  const order = ids.filter(i => vals[i] > 0.001).sort((a, b) => vals[b] - vals[a] || D.teams[b].counts[S - 1] - D.teams[a].counts[S - 1] || (a < b ? -1 : 1));
+  // size the rows for the teams on screen: they shrink smoothly as teams drop in
+  rows += (Math.max(order.length, 8) - rows) * (1 - Math.exp(-dt * 4));
+  if (Math.abs(Math.min(H / rows, 80) - ROW) > 0.05) layout();
+  const rank = Object.fromEntries(order.map((i, r) => [i, r]));
+  season.textContent = D.seasons[Math.min(Math.round(t), S - 1)];
+  const sm = 1 - Math.exp(-dt * 10);
+  for (const id of ids) {
+    const s = state[id], v = vals[id], r = rank[id], visible = r !== undefined && r < topN;
+    const ty = r === undefined ? ROW * topN : Math.min(r, topN) * ROW;
+    if (s.y === null) s.y = ty;                      // new teams appear in place
+    s.y += (ty - s.y) * sm;                          // rows glide when the ranking changes
+    s.op += ((visible ? 1 : 0) - s.op) * sm;
+    s.g.setAttribute("opacity", s.op.toFixed(3));
+    s.g.setAttribute("transform", `translate(0 ${s.y.toFixed(1)})`);
+    const w = Math.min(Math.max(v / scaleMax, 0), 1) * BARMAX, tip = X0 + w;
+    s.bar.setAttribute("x", X0); s.bar.setAttribute("width", w.toFixed(1));
+    s.name.setAttribute("y", ROW / 2);
+    const lx = tip + 6, ly = (ROW - LOGO) / 2;     // logo sits right at the tip of the bar
+    if (s.hasLogo) { s.img.setAttribute("x", lx.toFixed(1)); s.img.setAttribute("y", ly); }
+    else { s.img.setAttribute("cx", (lx + LOGO / 2).toFixed(1)); s.img.setAttribute("cy", ROW / 2); }
+    s.val.setAttribute("x", (lx + LOGO + 8).toFixed(1)); s.val.setAttribute("y", ROW / 2);
+    s.val.textContent = Math.round(v);
+  }
+  requestAnimationFrame(frame);
+}
+$("play").onclick = () => { if (t >= S - 1) t = 0; playing = !playing; $("play").textContent = playing ? "⏸ Pause" : "▶ Play"; };
+$("scrub").oninput = e => { t = +e.target.value; };
+$("speed").onchange = e => { speed = +e.target.value; };
+addEventListener("resize", layout);
+requestAnimationFrame(frame);
+</script>

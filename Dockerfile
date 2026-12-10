@@ -11,9 +11,11 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.
 
 WORKDIR /app
 COPY . .
+# Streamlit's index.html has no manifest link; add the PWA tags while still root (site-packages is read-only for the app user).
+RUN python pwa/patch_index.py
 
 USER app
 EXPOSE 8501
 # Same image for both roles (see docker-compose.yml): the default command serves the web app;
 # the importer service overrides it with `python importer.py`.
-CMD ["streamlit", "run", "app.py", "--server.port", "8501", "--server.address", "0.0.0.0", "--server.headless", "true"]
+CMD ["streamlit", "run", "asgi.py", "--server.port", "8501", "--server.address", "0.0.0.0", "--server.headless", "true"]

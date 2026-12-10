@@ -49,31 +49,75 @@ def team_assets(conn) -> dict[str, dict]:
     }
 
 
-def careers(rows: list[dict]) -> list[dict]:
-    """Career totals per player over all seasons, best total points (TP) first, each with a 1-based 'rank'.
-    Old seasons carry no player id, so a no-id row joins the one player with that exact name and an id;
+def _player_key(rows: list[dict]):
+    """Old seasons carry no player id, so a no-id row joins the one player with that exact name and an id;
     if several share the name (or none has an id) the name itself is the key."""
     ids: dict[str, set] = {}
     for r in rows:
         if r["player_uuid"]:
             ids.setdefault(r["player_name"], set()).add(r["player_uuid"])
+
+    def key(r: dict) -> str:
+        if r["player_uuid"]:
+            return r["player_uuid"]
+        u = ids.get(r["player_name"], set())
+        return next(iter(u)) if len(u) == 1 else "name:" + r["player_name"]
+    return key
+
+
+def _aggregate(rows: list[dict], keys: tuple[str, ...]) -> dict[str, dict]:
+    """Career sums per player over all seasons, plus the teams in order of appearance."""
+    key = _player_key(rows)
     out: dict[str, dict] = {}
     for r in sorted(rows, key=lambda r: r["season"]):
-        u = r["player_uuid"] or (next(iter(ids[r["player_name"]])) if len(ids.get(r["player_name"], ())) == 1 else None)
-        p = out.setdefault(u or "name:" + r["player_name"], {"name": r["player_name"], "teams": [], "toi_gp": 0, "toi_s": 0, **{k: 0 for k in STAT_KEYS}})
-        for k in STAT_KEYS:
+        p = out.setdefault(key(r), {"name": r["player_name"], "teams": [], **{k: 0 for k in keys}})
+        for k in keys:
             p[k] += r[k] or 0
         if r["team_code"] not in p["teams"]:
             p["teams"].append(r["team_code"])
-        if r["toi_seconds"] is not None and r["gp"]:  # ice time is averaged per game, so weight by games played
-            p["toi_s"] += r["toi_seconds"] * r["gp"]
-            p["toi_gp"] += r["gp"]
+    return out
+
+
+def careers(rows: list[dict]) -> list[dict]:
+    """Skater career totals, best total points (TP) first, each with a 1-based 'rank'.
+    Ice time is averaged per game, so each season's TOI is weighted by games played."""
+    key = _player_key(rows)
+    out = _aggregate(rows, STAT_KEYS)
+    toi: dict[str, list] = {}
+    for r in rows:
+        if r["toi_seconds"] is not None and r["gp"]:
+            t = toi.setdefault(key(r), [0, 0])
+            t[0] += r["toi_seconds"] * r["gp"]
+            t[1] += r["gp"]
     ranked = sorted(out.values(), key=lambda p: (-p["tp"], -p["g"], p["gp"]))
     for i, p in enumerate(ranked, 1):
         p["rank"] = i
-        p["toi"] = round(p["toi_s"] / p["toi_gp"]) if p["toi_gp"] else None
+    for k, p in out.items():
+        t = toi.get(k)
+        p["toi"] = round(t[0] / t[1]) if t else None
         p["tppg"] = p["tp"] / p["gp"] if p["gp"] else 0.0
     return ranked
 
 
+def goalie_careers(rows: list[dict]) -> list[dict]:
+    """Goalie career totals. Goalies with enough ice time to be ranked in at least one season (shl.se's
+    ValidRanking flag) come first, by SVS% (the order shl.se uses), each with a 1-based 'rank'. The rest follow
+    unranked (rank None). SVS% = saves / shots against; GAA = goals against per 60 minutes."""
+    key = _player_key(rows)
+    qualified = {key(r) for r in rows if r["valid_ranking"]}
+    out = _aggregate(rows, GOALIE_KEYS)
+    for k, p in out.items():
+        shots = p["svs"] + p["ga"]
+        p["svs_pct"] = 100 * p["svs"] / shots if shots else None
+        p["gaa"] = 3600 * p["ga"] / p["mip_seconds"] if p["mip_seconds"] else None
+        p["qualified"] = k in qualified
+    ranked = sorted(out.values(), key=lambda p: (not p["qualified"], -(p["svs_pct"] or 0), -p["gp"]))
+    rank = 0
+    for p in ranked:
+        rank += p["qualified"]
+        p["rank"] = rank if p["qualified"] else None
+    return ranked
+
+
 STAT_KEYS = ("gp", "tp", "g", "a", "pim", "gwg", "ppg", "sog", "hits", "bks", "plus", "minus", "plus_minus")
+GOALIE_KEYS = ("gp", "gpi", "svs", "ga", "w", "t", "l", "so", "mip_seconds")

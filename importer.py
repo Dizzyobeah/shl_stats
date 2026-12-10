@@ -126,13 +126,27 @@ def discover_seasons(conn) -> None:
         print("season discovery failed, keeping stored seasons:", repr(e), flush=True)
 
 
-def save_players(conn, season: str, ssgt: str) -> int:
-    """Replace one season's skater stats with what the API has now."""
-    r = requests.get(f"{API.rsplit('/', 1)[0]}/stats-info/players_summary", timeout=60, headers=HEADERS,
+def mmss_to_seconds(v: str | None) -> int | None:
+    """'18:58' -> 1138 (ice time per game and minutes played are both shown this way)."""
+    return int(v.split(":")[0]) * 60 + int(v.split(":")[1]) if v and ":" in v else None
+
+
+def fetch_summary(kind: str, ssgt: str) -> list[dict]:
+    """One season's rows from the summary tables behind shl.se's statistics pages: kind is 'players_summary' or 'goalkeepers_summary'."""
+    r = requests.get(f"{API.rsplit('/', 1)[0]}/stats-info/{kind}", timeout=60, headers=HEADERS,
                      params={"ssgtUuid": ssgt, "moduleType": "summary", "count": 5000, "provider": "statnet", "state": "closed"})
     r.raise_for_status()
-    stats = r.json()[0]["stats"]
-    toi = lambda v: int(v.split(":")[0]) * 60 + int(v.split(":")[1]) if v and ":" in v else None
+    data = r.json()
+    return data[0]["stats"] if data else []  # seasons before the stats exist return an empty list
+
+
+def _team(x: dict) -> str:
+    return (x["info"].get("team") or {}).get("code") or x["info"].get("teamCode") or "?"
+
+
+def save_players(conn, season: str, ssgt: str) -> int:
+    """Replace one season's skater stats with what the API has now."""
+    stats = fetch_summary("players_summary", ssgt)
     with conn.transaction():
         conn.execute("DELETE FROM player_stat WHERE season = %s", (season,))
         for x in stats:
@@ -140,20 +154,38 @@ def save_players(conn, season: str, ssgt: str) -> int:
             conn.execute(
                 """INSERT INTO player_stat (season, player_uuid, player_name, team_code, gp, tp, g, a, pim, gwg, ppg, sog, hits, bks, plus, minus, plus_minus, toi_seconds)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
-                (season, i.get("uuid"), i["fullName"].strip(), (i.get("team") or {}).get("code") or i.get("teamCode") or "?",
-                 x["GP"], x["TP"], x["G"], x["A"], x["PIM"], x["GWG"], x["PPG"], x["SOG"], x["Hits"], x["BkS"], x["Plus"], x["Minus"], x["PlusMinus"], toi(x["TOI_GP"])),
+                (season, i.get("uuid"), i["fullName"].strip(), _team(x),
+                 x["GP"], x["TP"], x["G"], x["A"], x["PIM"], x["GWG"], x["PPG"], x["SOG"], x["Hits"], x["BkS"], x["Plus"], x["Minus"], x["PlusMinus"],
+                 mmss_to_seconds(x["TOI_GP"])),
             )
     return len(stats)
 
 
-def refresh_players(conn) -> None:
-    """Fetch skater stats for seasons that have none, and re-fetch the active season. Closed seasons are final."""
+def save_goalies(conn, season: str, ssgt: str) -> int:
+    """Replace one season's goalie stats with what the API has now."""
+    stats = fetch_summary("goalkeepers_summary", ssgt)
+    with conn.transaction():
+        conn.execute("DELETE FROM goalie_stat WHERE season = %s", (season,))
+        for x in stats:
+            i = x["info"]
+            conn.execute(
+                """INSERT INTO goalie_stat (season, player_uuid, player_name, team_code, gp, gpi, svs, ga, w, t, l, so, mip_seconds, valid_ranking)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                (season, i.get("uuid"), i["fullName"].strip(), _team(x),
+                 x["GP"], x["GPI"], x["SVS"], x["GA"], x["W"], x["T"], x["L"], x["SO"], mmss_to_seconds(x["MIP"]), bool(x.get("ValidRanking"))),
+            )
+    return len(stats)
+
+
+def refresh_summaries(conn) -> None:
+    """Fetch skater and goalie stats for seasons that have none, and re-fetch the active season. Closed seasons are final."""
     for s in conn.execute("SELECT name, ssgt, state FROM season ORDER BY name").fetchall():
-        have = conn.execute("SELECT 1 FROM player_stat WHERE season = %s LIMIT 1", (s["name"],)).fetchone()
-        if have and s["state"] == "closed":
-            continue
-        print(s["name"], save_players(conn, s["name"], s["ssgt"]), "players", flush=True)
-        time.sleep(0.5)
+        for table, save in (("player_stat", save_players), ("goalie_stat", save_goalies)):
+            have = conn.execute(f"SELECT 1 FROM {table} WHERE season = %s LIMIT 1", (s["name"],)).fetchone()
+            if have and s["state"] == "closed":
+                continue
+            print(s["name"], table, save(conn, s["name"], s["ssgt"]), "rows", flush=True)
+            time.sleep(0.5)
 
 
 def sync(conn) -> None:
@@ -167,7 +199,7 @@ def sync(conn) -> None:
         print(s["name"], len(rows), "teams", flush=True)
         time.sleep(0.5)  # be polite
     fetch_logos(conn)
-    refresh_players(conn)
+    refresh_summaries(conn)
 
 
 def daily(conn) -> None:
@@ -175,7 +207,7 @@ def daily(conn) -> None:
     discover_seasons(conn)
     refresh_active(conn)
     fetch_logos(conn)
-    refresh_players(conn)
+    refresh_summaries(conn)
 
 
 def main() -> None:

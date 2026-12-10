@@ -51,3 +51,21 @@ def test_careers():
     ann = next(p for p in r if p["name"] == "Ann")
     assert (ann["tp"], ann["gp"], ann["teams"], ann["toi"]) == (25, 40, ["AAA", "BBB"], 1200)   # id-less row merged
     assert r[0]["name"] == "Bob" and r[0]["rank"] == 1 and sum(p["name"] == "Cy" for p in r) == 3
+
+
+def test_goalie_careers():
+    from counts import goalie_careers
+    z = dict(gp=0, gpi=0, svs=0, ga=0, w=0, t=0, l=0, so=0, mip_seconds=0, valid_ranking=True)
+    rows = [
+        {**z, "season": "2007/2008", "player_uuid": "g1", "player_name": "Gus", "team_code": "AAA", "gp": 10, "svs": 270, "ga": 30, "mip_seconds": 36000},
+        {**z, "season": "2008/2009", "player_uuid": "g1", "player_name": "Gus", "team_code": "BBB", "gp": 10, "svs": 180, "ga": 20, "mip_seconds": 24000},
+        {**z, "season": "2008/2009", "player_uuid": "g2", "player_name": "Hal", "team_code": "AAA", "gp": 5, "svs": 50, "ga": 50, "mip_seconds": 18000},
+    ]
+    r = goalie_careers(rows)
+    gus = next(p for p in r if p["name"] == "Gus")
+    assert gus["svs"] == 450 and gus["ga"] == 50 and gus["teams"] == ["AAA", "BBB"]
+    assert round(gus["svs_pct"], 2) == 90.0 and round(gus["gaa"], 2) == 3.0
+    assert r[0]["name"] == "Gus" and r[0]["rank"] == 1 and r[1]["name"] == "Hal"
+    rows.append({**z, "season": "2009/2010", "player_uuid": "g3", "player_name": "Ivo", "team_code": "CCC", "gp": 1, "svs": 9, "ga": 0, "mip_seconds": 600, "valid_ranking": False})
+    r = goalie_careers(rows)
+    assert r[-1]["name"] == "Ivo" and r[-1]["rank"] is None and r[0]["rank"] == 1

@@ -21,5 +21,19 @@ def season_rows(conn: psycopg.Connection) -> list[dict]:
     ).fetchall()
 
 
-def player_rows(conn: psycopg.Connection) -> list[dict]:
+def player_rows(conn: psycopg.Connection, season: str | None = None) -> list[dict]:
+    """Skater stats; all seasons, or only one season when `season` is given."""
+    if season:
+        return conn.execute("SELECT * FROM player_stat WHERE season = %s", (season,)).fetchall()
     return conn.execute("SELECT * FROM player_stat").fetchall()
+
+
+def goalie_rows(conn: psycopg.Connection, season: str | None = None) -> list[dict]:
+    if season:
+        return conn.execute("SELECT * FROM goalie_stat WHERE season = %s", (season,)).fetchall()
+    return conn.execute("SELECT * FROM goalie_stat").fetchall()
+
+
+def active_season(conn: psycopg.Connection) -> str | None:
+    row = conn.execute("SELECT name FROM season WHERE state = 'active'").fetchone()
+    return row["name"] if row else None

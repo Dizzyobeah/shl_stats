@@ -36,6 +36,20 @@ CREATE TABLE IF NOT EXISTS player_stat (
 );
 CREATE INDEX IF NOT EXISTS player_stat_season ON player_stat (season);
 
+-- Regular-season goalie stats, one row per goalie per team per season (goalkeepers_summary). Starts 2006/07 on shl.se.
+CREATE TABLE IF NOT EXISTS goalie_stat (
+  id bigserial PRIMARY KEY,
+  season text NOT NULL REFERENCES season(name),
+  player_uuid text,
+  player_name text NOT NULL,
+  team_code text NOT NULL,
+  gp int, gpi int, svs int, ga int, w int, t int, l int, so int,
+  mip_seconds int,                         -- minutes played, in seconds
+  valid_ranking boolean NOT NULL DEFAULT false,  -- shl.se's flag: enough ice time to be ranked that season
+  UNIQUE NULLS NOT DISTINCT (season, player_uuid, player_name, team_code)
+);
+CREATE INDEX IF NOT EXISTS goalie_stat_season ON goalie_stat (season);
+
 -- Reference data: every regular season since 1975/76. A new season needs a row here (or an INSERT).
 INSERT INTO season (name, ssgt, state) VALUES
   ('1975/1976', 'qd0-5CQVrIEto', 'closed'),

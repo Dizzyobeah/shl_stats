@@ -4,12 +4,15 @@ import streamlit as st
 
 import db
 from counts import team_assets, titles
-from ui import conn, fit_iframe
+from ui import conn, fit_iframe, ready
 
 st.title("League titles")
+if not ready():
+    st.info("Loading the data for the first time, this takes a few minutes. Reload the page then.")
+    st.stop()
 rows = sorted(titles(db.season_rows(conn())).items(), key=lambda kv: (-kv[1]["titles"], kv[1]["seasons"][0]))
 assets, top = team_assets(conn()), rows[0][1]["titles"]
-st.caption("Ranked 1st when the season ended (season in progress excluded).")
+st.caption("Ranked 1st when the season ended (season in progress excluded). Updated daily.")
 
 
 def row(tid, t):  # same look as the race: team-coloured bar, logo at its tip, count after it

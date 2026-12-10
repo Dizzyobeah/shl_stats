@@ -29,7 +29,7 @@ def test_titles_skip_active_season():
 
 
 def test_parse_seasons():
-    from fetch_seasons import parse_seasons
+    from importer import parse_seasons
     rec = "{state:%s,ssgtUuid:%s,gameType:{uuid:g,code:%s,deleted:d,name:n},season:{uuid:u,code:c,deleted:d,name:%s},series:{uuid:v,code:%s}}"
     html = ("<script>window.__INITIAL_STATE__=(function(a,b$,c,d,e,f){return [" + rec % ("a", "b$", "c", "d", "e") + "," + rec % ("a", "b$", "c", "d", "f")
             + "]}(\"closed\",\"qd0-1\",\"regular\",\"2000/2001\",\"SHL\",\"Allsvenskan\"));</script>")

@@ -3,22 +3,13 @@ import streamlit as st
 
 import db
 from counts import careers
-from fetch_seasons import refresh_players
-from ui import conn
-
-
-@st.cache_data(ttl=3600)  # the season in progress is re-fetched at most hourly
-def refresh() -> None:
-    try:
-        refresh_players(conn())
-    except Exception as e:  # keep showing stored stats if shl.se is unreachable
-        print("player refresh failed:", repr(e), flush=True)
-
-
-refresh()
+from ui import conn, ready
 
 st.title("Best players ever, by points (TP)")
-st.caption("Regular-season career totals across all SHL/Elitserien seasons with recorded stats. Click a column to re-sort. Seasons before the player-id era are matched by name, so namesakes may be combined.")
+if not ready():
+    st.info("Loading the data for the first time, this takes a few minutes. Reload the page then.")
+    st.stop()
+st.caption("Regular-season career totals across all SHL/Elitserien seasons with recorded stats. Updated daily. Click a column to re-sort. Seasons before the player-id era are matched by name, so namesakes may be combined.")
 players = careers(db.player_rows(conn()))
 mmss = lambda s: f"{s // 60}:{s % 60:02d}" if s else ""
 df = pd.DataFrame({

@@ -1,3 +1,4 @@
+import psycopg
 import streamlit as st
 
 import db
@@ -5,9 +6,15 @@ import db
 
 @st.cache_resource
 def conn():
-    c = db.connect()
-    db.init(c)
-    return c
+    return db.connect()  # the importer container creates the schema
+
+
+def ready() -> bool:
+    """True once the importer has created the tables and stored at least one standing."""
+    try:
+        return bool(conn().execute("SELECT EXISTS (SELECT 1 FROM standing) AS e").fetchone()["e"])
+    except psycopg.errors.UndefinedTable:
+        return False
 
 
 def fit_iframe():

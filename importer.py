@@ -1,6 +1,6 @@
-"""Load regular-season standings for every SHL/Elitserien season into Postgres, plus team logos and a brand
-colour per team. Closed seasons already in the database are skipped; the active season is always refreshed.
-Idempotent: run it on every container start."""
+"""Importer container: loads every SHL/Elitserien season from shl.se into Postgres (standings, logos, player stats),
+then refreshes the season in progress once a day, and picks up newly started seasons.
+The web container only reads the database. Run as `python importer.py`."""
 import colorsys
 import pathlib
 import json
@@ -170,10 +170,32 @@ def sync(conn) -> None:
     refresh_players(conn)
 
 
-if __name__ == "__main__":
+def daily(conn) -> None:
+    """Once a day: pick up new seasons, refresh the season in progress (standings and player stats), new logos."""
+    discover_seasons(conn)
+    refresh_active(conn)
+    fetch_logos(conn)
+    refresh_players(conn)
+
+
+def main() -> None:
     conn = db.connect()
     db.init(conn)
-    try:
-        sync(conn)
-    except requests.RequestException as e:  # keep serving what the database already has
-        print("sync failed, continuing with stored data:", e)
+    while True:  # one failed run must not stop the container: log it and try again later
+        try:
+            sync(conn)  # initial import: every season not yet stored
+            break
+        except Exception as e:
+            print("initial import failed, retrying in 10 minutes:", repr(e), flush=True)
+            time.sleep(600)
+    while True:
+        time.sleep(24 * 3600)
+        try:
+            daily(conn)
+            print("daily refresh done", flush=True)
+        except Exception as e:
+            print("daily refresh failed:", repr(e), flush=True)
+
+
+if __name__ == "__main__":
+    main()

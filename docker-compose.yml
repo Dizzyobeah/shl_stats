@@ -2,11 +2,11 @@
 # Before deploying, create a PostgreSQL database in the same Dokploy project and set in the compose app's
 # Environment tab:
 #   DATABASE_URL=postgresql://<user>:<password>@<internal host shown by Dokploy>:5432/<database>
-# Then add a domain (Dokploy's Domains tab) for the web service with container port 8501.
+# Then add a domain (Dokploy's Domains tab) for the `app` service with container port 8501.
 #
 # Two containers, one image:
 #   importer  loads all seasons at first start, then refreshes the season in progress once a day
-#   web       serves the frontend and only reads the database
+#   app       serves the frontend and only reads the database (named `app` so an existing Dokploy domain keeps working)
 services:
   importer:
     build: .
@@ -16,7 +16,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL to the Dokploy PostgreSQL connection URL}
     networks: [dokploy-network]
 
-  web:
+  app:
     build: .
     restart: unless-stopped
     environment:

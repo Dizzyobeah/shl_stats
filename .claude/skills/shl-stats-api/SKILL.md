@@ -1,70 +1,76 @@
 ---
 name: shl-stats-api
-description: Query shl.se's statistics API (the tables behind shl.se/game-stats players, goalkeepers, teams, games and standings pages) for SHL / Elitserien data back to 1975/76. Use this whenever the user wants SHL or Swedish Hockey League numbers - player or goalie stats, team stats, standings, game results, top scorers, career or all-time leaders, home/away or last-N-games form, stats against a specific opponent, season ids (ssgtUuid), or asks how a shl.se stats filter or URL parameter works - even if they never mention the API. Also use it before writing any code that fetches from shl.se, so the filter names and gotchas are right the first time.
+description: Query the statistics APIs behind shl.se (SHL / Elitserien, men, back to 1975/76) and sdhl.se (SDHL, women, back to 2013/14) - player, goalie, team stats, standings, game results, top scorers, career or all-time leaders, home/away or last-N-games form, stats against an opponent, season ids (ssgtUuid), or how a stats filter or URL parameter works. Use this whenever the user asks about SHL, Elitserien, SDHL or Swedish hockey numbers, even if they never mention the API. Also use it before writing any code that fetches from shl.se or sdhl.se, because the two leagues differ: SDHL ignores most filters and needs a different provider.
 ---
 
-# shl.se statistics API
+# SHL and SDHL statistics APIs
 
-The statistics pages on shl.se (`/game-stats/<resource>/<module>?count=25`) are thin views over one JSON endpoint. Calling it directly gives every season since 1975/76 and every filter the page offers.
+The statistics pages on shl.se and sdhl.se (`/game-stats/<resource>/<module>?count=25`) are thin views over one JSON endpoint each. Calling it directly gives every season the league has and the filters the page offers, if the league supports them.
+
+**Pick the league first.** The two leagues are not interchangeable:
+
+| | SHL (men) | SDHL (women) |
+|---|---|---|
+| Host | `https://www.shl.se/api/statistics-v2` | `https://www.sdhl.se/api/statistics-v2` |
+| `provider` | `statnet` | `impleo` (`statnet` returns HTTP 500) |
+| Seasons | 1975/76 to now | 2013/14 to now |
+| Goalie data | from 2006/07 | from 2016/17 |
+| Filters | almost all work | only team (and standings location) work |
+| All-time table (`ssgtUuid=All`) | yes, capped at 500 rows | HTTP 500 |
+| Games page | yes | none |
+| Reference | `references/shl.md` | `references/sdhl.md` |
+
+When the user does not say which league, ask, or name both in the answer. Do not assume SHL.
 
 ```
-GET https://www.shl.se/api/statistics-v2/stats-info/<resource>_<module>
-    ?ssgtUuid=<season id>&moduleType=<module>&provider=statnet&state=<active|closed>&count=<n>[&filters]
+GET <host>/stats-info/<resource>_<module>
+    ?ssgtUuid=<season id>&moduleType=<module>&provider=<statnet|impleo>&state=<active|closed>&count=<n>[&filters]
 ```
 
 ## Fastest path: the bundled script
 
-`scripts/shl_query.py` (standard library only) resolves season names and team codes for you and prints a table, or raw rows with `--json`.
+`scripts/shl_query.py` (standard library only) resolves season names and team codes, applies the right provider for the league, and prints a table, or raw rows with `--json`. It refuses filters the chosen league's API would silently ignore, so an unsupported request fails loudly instead of returning wrong rows.
 
 ```bash
+# SHL (default)
 python scripts/shl_query.py players_summary --season 2025/2026 --limit 10
-python scripts/shl_query.py players_summary --all-time --limit 10           # all-time table, capped at 500 rows
+python scripts/shl_query.py players_summary --all-time --limit 10
 python scripts/shl_query.py players_summary --season 2025 --position D --sort G:desc --limit 5
 python scripts/shl_query.py goalkeepers_summary --season 2024/2025 --team FBK
 python scripts/shl_query.py games_games --team BIF --outcome w --decided-in ot
-python scripts/shl_query.py standings_standings --last 5                    # form table
-python scripts/shl_query.py --list-seasons       # season names, game types, ssgt ids
-python scripts/shl_query.py --list-teams 2025/2026
+python scripts/shl_query.py standings_standings --last 5
+
+# SDHL: only team filtering, sorting and standings location work
+python scripts/shl_query.py --league sdhl players_summary --season 2025/2026 --sort G:desc --limit 10
+python scripts/shl_query.py --league sdhl players_summary --season 2025/2026 --team SKE
+python scripts/shl_query.py --league sdhl goalkeepers_summary --season 2025/2026 --limit 10
+python scripts/shl_query.py --league sdhl standings_standings --season 2025/2026 --location home
+
+python scripts/shl_query.py --league sdhl --list-seasons     # season names, game types, ssgt ids
+python scripts/shl_query.py --list-teams 2025/2026           # SHL team codes and uuids
 ```
 
-Run it from the skill directory, or give the full path. Anything without a flag goes through `--param key=value`. If the user needs the data inside a program (for example the app in this repo, which uses `requests`), use the same URL shape in code instead of shelling out.
+Run it from the skill directory, or give the full path. Anything without a flag goes through `--param key=value`, which the script does not check, so use it only when the league's reference file says the parameter works. If the user needs the data inside a program (for example the app in this repo, which uses `requests`), use the same URL shape in code instead of shelling out.
 
-## Resources and modules
+## Where the details live
 
-| Resource | Default module | Notes |
-|---|---|---|
-| players | `players_summary` | 15 modules (point, goal, timeOnIce, powerplay, faceoff, ...) |
-| goalkeepers | `goalkeepers_summary` | data only from 2006/07 onward |
-| teams | `teams_result` | 12 modules (goal, powerplay, attendance, shotsForward, ...) |
-| games | `games_games` | slow with very large `count` |
-| standings | `standings_standings` | `league-standings?ssgtUuid=` is a richer alternative |
+- `references/shl.md`: SHL pages, modules and columns, the full filter table (verified and unverified), season selector, goalie qualification rule.
+- `references/sdhl.md`: SDHL season ids, the 2026/27 team list, the filter table showing what SDHL ignores, module columns, goalie coverage gaps and gotchas.
 
-The full module list with every column, and the filter tables, are in `references/resources.md`. Read it when the user asks for a specific module or filter you do not remember.
-
-## Filters and their real parameter names
-
-The site renames some of its own filters, so the obvious names are wrong. The ones that work:
-
-- `location` = `all|home|away`; `outcome` = `all|w|l|t`; `lastX` = last N games
-- `teamUuid`, `vsTeamUuid` take the team uuid, not the code (the script maps codes for you)
-- `positionUuid` = `F|D|GK` (not `position`); `status` = `Junior|Rookie` (not `ageGroup`)
-- `decidedIn` = `reg|ot|ps` (games); `sortKey` + `invert=true` for descending
-- `ssgtUuid=All` returns the all-time aggregate for the resource
-
-For games, `outcome` and `location` only mean something together with `teamUuid` (they are from that team's point of view).
+Read the league's file when the user asks for a specific module or filter you do not remember, or before you write code against that league.
 
 ## Gotchas that cost time before
 
-- **Empty list is not an error.** `[]` means no data for those filters. Goalie stats do not exist before 2006/07, and no parameter combination changes that. Say so plainly, then still try to help: the Swedish Hockey Association's historical archive (`historical.stats.swehockey.se/<YYMM>/html/elitserien/`, e.g. `0304` for 2003/04, with leaderboard pages such as `page0012.html` for goalie SVS%) has older seasons. If you answer from it, label it as that source and not as shl.se data, and keep its qualification rule (goalies with few games are left out of the official ranking).
-- **Career and all-time records have a second endpoint.** `stats-info/recordPlayers_career?ssgtUuid=All&provider=statnet&seriesGameTypeCode=SHL-regular&sortKey=TP` is what shl.se's Records page uses: regular-season career totals, same rows as `players_summary` with `ssgtUuid=All` (verified: Bremberg 773 GP, 581 TP). Use `SHL-playoff` for playoff careers.
-- **Ties at a cutoff.** When asked for a top N, check whether the Nth place is tied (compare the sort column on rows N and N+1) and list every tied player, saying so, rather than silently cutting the list.
-- **`Player` and `Team` columns are placeholder zeros.** Names and team codes are in each row's `info` object (`fullName`, `team.code`, `uuid`). The script fills them in.
-- **No player ids before about 2000.** Merging a player across seasons by name can combine namesakes.
-- **Season ids differ per game type.** Regular season, playoff, qualification and play-in each have their own `ssgtUuid`; `--game-type` selects one. Team uuids are per season too.
-- **Date range filter does not work.** The parameter is `dateFromAndTo`, but every format tried returns HTTP 500. Use `lastX` or filter rows yourself.
-- **Send a User-Agent.** shl.se answers 403 to the default urllib/requests-less client string; any custom `User-Agent` header (the script sends one) fixes it. Very large `count` values can also get the response cut off; ask for only as many rows as you need.
+- **Empty list is not an error.** `[]` means no data for those filters. SHL goalie stats start in 2006/07 and SDHL's in 2016/17. A server error (HTTP 500) is different: it usually means the provider or season is wrong, or the filter is unsupported.
+- **Provider decides the league.** SDHL with `statnet`, or SHL with `impleo`, returns 500 on every request.
+- **Career and all-time records have a second SHL endpoint.** `stats-info/recordPlayers_career?ssgtUuid=All&provider=statnet&seriesGameTypeCode=SHL-regular&sortKey=TP` is what shl.se's Records page uses: regular-season career totals, same rows as `players_summary` with `ssgtUuid=All` (verified: Bremberg 773 GP, 581 TP). Use `SHL-playoff` for playoff careers. SDHL has no all-time table: sum the seasons yourself.
+- **Send a User-Agent.** shl.se answers 403 to the default urllib client string; the script sends a browser-like one. Very large `count` values can also get the response cut off; ask for only as many rows as you need.
+- **`Player` and `Team` columns are placeholder zeros** on some modules. Names and team codes are in each row's `info` object (`fullName`, `team.code`, `uuid`). The script fills them in.
+- **No player ids before about 2000 in SHL.** Merging a player across seasons by name can combine namesakes.
+- **Season ids differ per game type and per league**, and team uuids are per season. Team codes can also change between seasons, so match teams by uuid when comparing.
+- **Date range filter does not work** in SHL (`dateFromAndTo` returns HTTP 500 for every format tried). Use `lastX` or filter rows yourself.
 - **Be polite.** Pause between calls when looping over seasons; one call per season returns the whole table with `count=5000`.
 
 ## When something does not match
 
-If a result disagrees with what shl.se shows, check the state first (`active` vs `closed` season) and whether the page applies a default filter (the site's own goalie ranking hides goalies without enough ice time via a `ValidRanking` flag on each row).
+If a result disagrees with what the site shows, check the state first (`active` vs `closed` season) and whether the page applies a default filter. SHL's own goalie ranking hides goalies without enough ice time via a `ValidRanking` flag on each row; SDHL rows have no such flag, so its ranking rule is not established.

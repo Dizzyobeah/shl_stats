@@ -69,3 +69,18 @@ def test_goalie_careers():
     rows.append({**z, "season": "2009/2010", "player_uuid": "g3", "player_name": "Ivo", "team_code": "CCC", "gp": 1, "svs": 9, "ga": 0, "mip_seconds": 600, "valid_ranking": False})
     r = goalie_careers(rows)
     assert r[-1]["name"] == "Ivo" and r[-1]["rank"] is None and r[0]["rank"] == 1
+
+
+def test_missing_stats_stay_blank_not_zero():
+    """SDHL has no hits/blocked shots and no goalie minutes, and zero-game goalies have NULL counts."""
+    from counts import careers, goalie_careers
+    skaters = [{"season": "2025/2026", "player_uuid": "u1", "player_name": "A", "team_code": "X", "gp": 10, "tp": 5, "g": 2, "a": 3,
+                "pim": 4, "gwg": 0, "ppg": 1, "sog": 9, "hits": None, "bks": None, "plus": 0, "minus": 0, "plus_minus": 0, "toi_seconds": None}]
+    assert careers(skaters)[0]["hits"] is None
+    goalies = [{"season": "2025/2026", "player_uuid": "g1", "player_name": "B", "team_code": "X", "gp": 0, "gpi": None, "svs": None,
+                "ga": None, "w": None, "t": None, "l": None, "so": None, "mip_seconds": None, "valid_ranking": False},
+               {"season": "2025/2026", "player_uuid": "g2", "player_name": "C", "team_code": "Y", "gp": 3, "gpi": 3, "svs": 70, "ga": 10,
+                "w": 1, "t": 0, "l": 2, "so": 0, "mip_seconds": None, "valid_ranking": False}]
+    by_name = {g["name"]: g for g in goalie_careers(goalies)}
+    assert by_name["C"]["svs_pct"] == 87.5 and by_name["C"]["gaa"] is None
+    assert by_name["B"]["svs_pct"] is None

@@ -5,22 +5,26 @@ import streamlit as st
 
 import db
 from counts import load_seasons, race, team_assets
-from ui import conn, fit_iframe, ready
+from ui import conn, fit_iframe, league, ready
+
+TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL, 2013/14 → now"}
 
 
 @st.cache_data(ttl=3600)  # the importer container refreshes the database daily
-def page() -> str:
-    data = race(load_seasons(db.season_rows(conn())))
-    for tid, a in team_assets(conn()).items():
-        data["teams"][tid] |= a
+def page(league_key: str) -> str:
+    data = race(load_seasons(db.season_rows(conn(), league_key)))
+    assets = team_assets(conn())
+    for tid in data["teams"]:  # only this league's teams; the logos table holds every league's clubs
+        data["teams"][tid] |= assets.get(tid, {})
     html = (pathlib.Path(__file__).parent / "race.html").read_text().replace("__DATA__", json.dumps(data).replace("</", "<\\/"))
     return html
 
 
-st.title("Seasons in Elitserien/SHL, 1975/76 → now")
-if not ready():
+key = league()
+st.title(f"Seasons in {TITLE[key]}")
+if not ready(key):
     st.info("Loading the data for the first time, this takes a few minutes. Reload the page then.")
     st.stop()
 fit_iframe()
 st.caption("Updated daily.")
-st.iframe(page(), height=600)
+st.iframe(page(key), height=600)

@@ -10,14 +10,14 @@ LOADING = "Loading the data for the first time, this takes a few minutes. Reload
 mmss = lambda s: f"{s // 60}:{s % 60:02d}" if s else ""
 
 
-def guard() -> None:
-    if not ready():
+def guard(league_key: str) -> None:
+    if not ready(league_key):
         st.info(LOADING)
         st.stop()
 
 
-def skaters(season: str | None) -> pd.DataFrame:
-    p = careers(db.player_rows(conn(), season))
+def skaters(league_key: str, season: str | None) -> pd.DataFrame:
+    p = careers(db.player_rows(conn(), league_key, season))
     return pd.DataFrame({
         "Rank": [x["rank"] for x in p], "Spelare": [x["name"] for x in p], "LAG": [", ".join(x["teams"]) for x in p],
         "GP": [x["gp"] for x in p], "TP": [x["tp"] for x in p], "G": [x["g"] for x in p], "A": [x["a"] for x in p],
@@ -27,8 +27,8 @@ def skaters(season: str | None) -> pd.DataFrame:
     })
 
 
-def goalies(season: str | None) -> pd.DataFrame:
-    g = goalie_careers(db.goalie_rows(conn(), season))
+def goalies(league_key: str, season: str | None) -> pd.DataFrame:
+    g = goalie_careers(db.goalie_rows(conn(), league_key, season))
     return pd.DataFrame({
         "Rank": [x["rank"] for x in g], "Spelare": [x["name"] for x in g], "LAG": [", ".join(x["teams"]) for x in g],
         "GP": [x["gp"] for x in g], "GPI": [x["gpi"] for x in g], "SVS": [x["svs"] for x in g],

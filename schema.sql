@@ -1,13 +1,16 @@
 -- PostgreSQL schema. Applied idempotently on every start (db.init).
+-- Two leagues share the tables: 'shl' (men, shl.se) and 'sdhl' (women, sdhl.se). Season-scoped rows carry the league.
 
 CREATE TABLE IF NOT EXISTS season (
-  name  text PRIMARY KEY,                 -- '1975/1976'
-  ssgt  text NOT NULL UNIQUE,             -- StatNet id used by the shl.se API
-  state text NOT NULL CHECK (state IN ('closed', 'active'))
+  league text NOT NULL DEFAULT 'shl' CHECK (league IN ('shl', 'sdhl')),
+  name   text NOT NULL,                   -- '1975/1976'
+  ssgt   text NOT NULL UNIQUE,            -- StatNet id used by the stats API (unique across leagues)
+  state  text NOT NULL CHECK (state IN ('closed', 'active')),
+  PRIMARY KEY (league, name)
 );
 
 CREATE TABLE IF NOT EXISTS team (
-  team_id  text PRIMARY KEY,              -- stable club id, survives renames
+  team_id  text PRIMARY KEY,              -- stable club id, survives renames (ids differ between leagues)
   logo_url text,
   logo     bytea,                         -- the logo file itself
   logo_mime text,
@@ -15,42 +18,72 @@ CREATE TABLE IF NOT EXISTS team (
 );
 
 CREATE TABLE IF NOT EXISTS standing (
-  season    text NOT NULL REFERENCES season(name),
+  league    text NOT NULL DEFAULT 'shl',
+  season    text NOT NULL,
   team_id   text NOT NULL REFERENCES team(team_id),
   team_name text NOT NULL,                -- name used that season
   rank int NOT NULL, gp int, w int, otw int, l int, otl int, gf int, ga int, pts int,
-  PRIMARY KEY (season, team_id)
+  PRIMARY KEY (league, season, team_id),
+  FOREIGN KEY (league, season) REFERENCES season(league, name)
 );
 
 -- Regular-season skater stats, one row per player per team per season. Old seasons have no player uuid.
 CREATE TABLE IF NOT EXISTS player_stat (
   id bigserial PRIMARY KEY,
-  season text NOT NULL REFERENCES season(name),
+  league text NOT NULL DEFAULT 'shl',
+  season text NOT NULL,
   player_uuid text,
   player_name text NOT NULL,
   team_code text NOT NULL,
   gp int, tp int, g int, a int, pim int, gwg int, ppg int, sog int, hits int, bks int,
   plus int, minus int, plus_minus int,
-  toi_seconds int,                         -- average ice time per game; NULL where not recorded
-  UNIQUE NULLS NOT DISTINCT (season, player_uuid, player_name, team_code)
+  toi_seconds int,                         -- average ice time per game; NULL where not recorded (SDHL has no TOI)
+  FOREIGN KEY (league, season) REFERENCES season(league, name),
+  UNIQUE NULLS NOT DISTINCT (league, season, player_uuid, player_name, team_code)
 );
-CREATE INDEX IF NOT EXISTS player_stat_season ON player_stat (season);
-
--- Regular-season goalie stats, one row per goalie per team per season (goalkeepers_summary). Starts 2006/07 on shl.se.
+-- Regular-season goalie stats, one row per goalie per team per season (goalkeepers_summary).
+-- shl.se starts 2006/07, sdhl.se 2016/17. valid_ranking is SHL-only: SDHL rows never set it.
 CREATE TABLE IF NOT EXISTS goalie_stat (
   id bigserial PRIMARY KEY,
-  season text NOT NULL REFERENCES season(name),
+  league text NOT NULL DEFAULT 'shl',
+  season text NOT NULL,
   player_uuid text,
   player_name text NOT NULL,
   team_code text NOT NULL,
   gp int, gpi int, svs int, ga int, w int, t int, l int, so int,
   mip_seconds int,                         -- minutes played, in seconds
   valid_ranking boolean NOT NULL DEFAULT false,  -- shl.se's flag: enough ice time to be ranked that season
-  UNIQUE NULLS NOT DISTINCT (season, player_uuid, player_name, team_code)
+  FOREIGN KEY (league, season) REFERENCES season(league, name),
+  UNIQUE NULLS NOT DISTINCT (league, season, player_uuid, player_name, team_code)
 );
-CREATE INDEX IF NOT EXISTS goalie_stat_season ON goalie_stat (season);
+-- Upgrade a database created before the league column existed (one-time, guarded). Keeps every existing row, as 'shl'.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'season' AND column_name = 'league') THEN
+    ALTER TABLE standing DROP CONSTRAINT standing_season_fkey, DROP CONSTRAINT standing_pkey;
+    ALTER TABLE player_stat DROP CONSTRAINT player_stat_season_fkey, DROP CONSTRAINT player_stat_season_player_uuid_player_name_team_code_key;
+    ALTER TABLE goalie_stat DROP CONSTRAINT goalie_stat_season_fkey, DROP CONSTRAINT goalie_stat_season_player_uuid_player_name_team_code_key;
+    ALTER TABLE season DROP CONSTRAINT season_pkey;
+    ALTER TABLE season ADD COLUMN league text NOT NULL DEFAULT 'shl' CHECK (league IN ('shl', 'sdhl'));
+    ALTER TABLE season ADD PRIMARY KEY (league, name);
+    ALTER TABLE standing ADD COLUMN league text NOT NULL DEFAULT 'shl';
+    ALTER TABLE standing ADD PRIMARY KEY (league, season, team_id);
+    ALTER TABLE standing ADD FOREIGN KEY (league, season) REFERENCES season(league, name);
+    ALTER TABLE player_stat ADD COLUMN league text NOT NULL DEFAULT 'shl';
+    ALTER TABLE player_stat ADD FOREIGN KEY (league, season) REFERENCES season(league, name);
+    ALTER TABLE player_stat ADD UNIQUE NULLS NOT DISTINCT (league, season, player_uuid, player_name, team_code);
+    ALTER TABLE goalie_stat ADD COLUMN league text NOT NULL DEFAULT 'shl';
+    ALTER TABLE goalie_stat ADD FOREIGN KEY (league, season) REFERENCES season(league, name);
+    ALTER TABLE goalie_stat ADD UNIQUE NULLS NOT DISTINCT (league, season, player_uuid, player_name, team_code);
+    DROP INDEX IF EXISTS player_stat_season;
+    DROP INDEX IF EXISTS goalie_stat_season;
+  END IF;
+END $$;
 
--- Reference data: every regular season since 1975/76. A new season needs a row here (or an INSERT).
+CREATE INDEX IF NOT EXISTS player_stat_league_season ON player_stat (league, season);
+CREATE INDEX IF NOT EXISTS goalie_stat_league_season ON goalie_stat (league, season);
+
+-- Reference data: SHL regular seasons since 1975/76. SDHL seasons are discovered by the importer.
 INSERT INTO season (name, ssgt, state) VALUES
   ('1975/1976', 'qd0-5CQVrIEto', 'closed'),
   ('1976/1977', 'qd0-5CQWNQ6Cw', 'closed'),
@@ -104,4 +137,4 @@ INSERT INTO season (name, ssgt, state) VALUES
   ('2024/2025', 'qeb-73qtP8d19', 'closed'),
   ('2025/2026', 'iuzqg7dqk9', 'closed'),
   ('2026/2027', 'qa98unlbd6', 'active')
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT DO NOTHING;

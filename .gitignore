@@ -3,5 +3,6 @@ __pycache__/
 .pytest_cache/
 .claude/*
 !.claude/skills/
+!.claude/rules/
 .vscode/
 .DS_Store

@@ -94,7 +94,7 @@ Modules (tabs) and their columns:
 | `players_penaltyShot` | Rank, Player, Team, GP, PS, PSG, PSPerc, SO_PS, SO_PSG, SO_PSPerc, TOI_GP |
 | `players_extendedMetrics` | (empty response) |
 
-Used by this project: `players_summary` for every season (`importer.save_players`).
+Used by this project: `players_summary` for every season (`Importer.save_stats`).
 
 ## Teams
 
@@ -152,7 +152,7 @@ Data exists **only from 2006/07 onward**; earlier seasons return `[]` with every
 | `goalkeepers_shotAgainst` | Rank, Player, Team, GP, GPI, GA, MSA, SFA, SOGA, SVS, SVSPerc, SSGA, SSOGA, SSSVSPerc |
 | `goalkeepers_penaltyShot` | Rank, Player, Team, GP, GPI, PSA, PSGA, PSSVS, PSSVSPerc, SO_PSA, SO_PSGA, SO_PSSVS, SO_PSSVSPerc |
 
-Used by this project: `goalkeepers_summary` per season (`importer.save_goalies`).
+Used by this project: `goalkeepers_summary` per season (`Importer.save_stats`).
 
 ## Standings
 

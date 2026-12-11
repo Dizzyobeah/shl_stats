@@ -1,16 +1,17 @@
 <!doctype html><meta charset="utf-8">
 <style>
-  body{margin:0;background:#121110;color:#f2f0ee;font:14px system-ui,sans-serif}
+  __THEME__
+  body{margin:0;background:var(--bg);color:var(--fg);font-size:14px}
   #bar{display:flex;gap:14px;align-items:center;padding:8px 4px}
-  button,select{background:#1d1b19;color:#f2f0ee;border:1px solid #45413c;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
-  button{background:#ffe500;color:#000;border:0;font-weight:700;width:84px}
-  input[type=range]{flex:1;accent-color:#ffe500}
+  button,select{background:var(--bg);color:var(--fg);border:2px solid var(--hair);border-radius:100px;padding:8px 16px;font:inherit;font-weight:700;cursor:pointer}
+  button{background:var(--ink);color:var(--on-ink);border:0;width:96px}
+  input[type=range]{flex:1;accent-color:var(--accent)}
   svg{display:block}
   @media (max-width:640px){#bar{flex-wrap:wrap;gap:6px}#bar label{font-size:12px}input[type=range]{min-width:120px}}
   html,body{overflow:hidden}
-  .name{fill:#f2f0ee;font-size:var(--fs);text-anchor:end;dominant-baseline:central}
-  .val{fill:#f2f0ee;font-size:var(--fs);font-weight:700;dominant-baseline:central}
-  #season{fill:#ffe500;font-weight:800;text-anchor:end;opacity:.5}
+  .name{fill:var(--fg);font-size:var(--fs);text-anchor:end;dominant-baseline:central}
+  .val{fill:var(--fg);font-size:var(--fs);font-weight:700;dominant-baseline:central}
+  #season{fill:var(--mute);font-weight:500;text-anchor:end;opacity:.35}
 </style>
 <div id="bar">
   <button id="play">▶ Play</button>

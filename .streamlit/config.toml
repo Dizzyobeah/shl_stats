@@ -1,6 +1,30 @@
+# Meta-style design system. With both [theme.light] and [theme.dark] Streamlit follows the system setting and offers
+# "Light / Dark / System" in its Settings menu; ui.theme() hands the choice to the chart iframes.
+# Values are our own picks (the spec names tokens, not hex values); keep them in sync with ui.TOKENS.
 [theme]
-base = "dark"
-primaryColor = "#ffe500"
-backgroundColor = "#121110"
-secondaryBackgroundColor = "#1d1b19"
-textColor = "#f2f0ee"
+font = "Optimistic VF, Montserrat, Helvetica, Arial, Noto Sans, sans-serif"
+baseRadius = "0.5rem"
+linkColor = "#0064e0"
+headingFontWeights = [500, 500, 500, 300, 500, 500]
+borderColor = "#dee3e9"
+
+[theme.light]
+primaryColor = "#0064e0"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f4f7"
+textColor = "#0a1317"
+borderColor = "#dee3e9"
+
+[theme.light.sidebar]
+backgroundColor = "#f1f4f7"
+
+[theme.dark]
+primaryColor = "#4599ff"
+backgroundColor = "#0a1317"
+secondaryBackgroundColor = "#141f26"
+textColor = "#f1f4f7"
+linkColor = "#4599ff"
+borderColor = "#27343d"
+
+[theme.dark.sidebar]
+backgroundColor = "#141f26"

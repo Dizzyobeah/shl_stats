@@ -43,6 +43,10 @@ docker build -t hockey-stats .                                           # one i
 
 **Pages**: `app.py` is only the `st.navigation` router. `race_page.py` injects JSON into `race.html` (custom SVG + requestAnimationFrame chart, sized from the iframe/window, rows rescale as teams enter) and shows it with `st.iframe`; `titles_page.py` renders an HTML/CSS bar list in an iframe (SM champions via `db.champion_rows`, or regular-season winners, both through `counts.titles`); both use `ui.fit_iframe()` (CSS overrides for Streamlit's fixed 600px iframe wrapper, phone breakpoint at 640px). The four player/goalie pages are thin wrappers over `leaders.py`.
 
+## Design system
+
+The spec is `DESIGN.md` (token names only, no hex values). Meta-style (photography-first, pill buttons, 16px cards, cobalt selection colour). Theme values live in `.streamlit/config.toml` (`[theme.light]`/`[theme.dark]`, so Streamlit's Settings menu offers Light/Dark/System) and are mirrored in `ui.TOKENS` for the chart iframes (`ui.theme()` reads `st.context.theme.type`, `ui.theme_css()` injects CSS variables; `race.html` and `titles_page.py` use only `var(--…)`, and `race_page.page` is cached per theme). `ui.style()` adds pill buttons and the `ss01/ss02` heading features. The spec gives token names without hex values, so those are our picks; Optimistic VF is proprietary, so only its fallback stack (Montserrat, Helvetica, Arial) is used. Team bar and logo colours come from the database and are never themed.
+
 ## PWA
 
 Streamlit has no built-in PWA support (1.68 ships no manifest link or service worker). The app is installable via `asgi.py`: `st.App("app.py", routes=[...])` serves `pwa/manifest.webmanifest`, `sw.js` and the icons at the site root (the worker must live at `/` to control `/`). The manifest `<link>` and worker registration are injected into Streamlit's own `static/index.html` by `pwa/patch_index.py`, which the Dockerfile runs as root at build time. Launch with `streamlit run asgi.py`, not `app.py`. The worker caches nothing (the app needs the live websocket). `pwa/make_icons.py` regenerates the icons.

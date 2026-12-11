@@ -1,0 +1,45 @@
+{
+  "skill_name": "shl-stats-api",
+  "evals": [
+    {
+      "id": 0,
+      "name": "defenders-top-goals",
+      "prompt": "who scored the most goals among defenders in the 2023/2024 SHL regular season? i want the top 5 with their team and goal totals. write your answer to answer.md",
+      "expected_output": "answer.md lists exactly the five top-scoring defenders of 2023/24: Jonathan Pudas (SKE, 12), Samuel Johannesson (ÖRE, 11), Axel Sandin Pellikka (SKE, 10), Axel Rindell (TIK, 10), Oliwer Kaski (HV71, 8).",
+      "files": [],
+      "assertions": [
+        "answer.md names Jonathan Pudas as the top defender with 12 goals",
+        "answer.md lists Samuel Johannesson with 11 goals",
+        "answer.md lists Axel Sandin Pellikka and Axel Rindell with 10 goals each",
+        "answer.md lists Oliwer Kaski with 8 goals as the fifth",
+        "answer.md contains only defenders (no forwards in the top 5) and no more or fewer than 5 players"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "goalie-stats-before-2006",
+      "prompt": "which goalkeeper had the best save percentage in the 2003/2004 SHL (Elitserien) season? write your answer to answer.md",
+      "expected_output": "answer.md says that shl.se has no goalkeeper statistics for 2003/04 (they only exist from 2006/07) and does not present an invented goalie or save percentage as the official answer.",
+      "files": [],
+      "assertions": [
+        "answer.md states that goalkeeper statistics for 2003/2004 are not available from shl.se's statistics API (the data starts in 2006/07)",
+        "answer.md does not name a specific goalkeeper with a save percentage as the official 2003/04 result sourced from shl.se",
+        "answer.md says where it looked (the shl.se statistics API or goalkeepers summary) rather than only guessing"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "alltime-top10-script",
+      "prompt": "write a python script top10.py that pulls the top 10 all-time SHL scorers by total points straight from shl.se's own stats API and prints name, GP and TP. run it and save the output to output.txt",
+      "expected_output": "top10.py calls stats-info/players_summary with ssgtUuid=All and prints real names (from info.fullName); output.txt has 10 rows starting with Fredrik Bremberg 773 GP 581 TP, Johan Davidsson 776/562, Jörgen Jönsson 711/535.",
+      "files": [],
+      "assertions": [
+        "top10.py requests shl.se's stats-info/players_summary endpoint with ssgtUuid=All (the all-time table), not a scraped web page or another website",
+        "output.txt has exactly 10 player rows",
+        "output.txt's first row is Fredrik Bremberg with 773 GP and 581 TP",
+        "output.txt shows real player names, not placeholder zeros or empty names (names come from each row's info.fullName)",
+        "output.txt rows are in descending TP order and include Johan Davidsson (562) and Jörgen Jönsson (535) as 2nd and 3rd"
+      ]
+    }
+  ]
+}

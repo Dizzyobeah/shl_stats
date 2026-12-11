@@ -4,7 +4,7 @@ import streamlit as st
 
 import db
 from counts import team_assets, titles
-from ui import conn, fit_iframe, league, ready
+from ui import conn, fit_iframe, league, ready, theme_css
 
 key = league()
 st.title("League titles")
@@ -33,7 +33,8 @@ def row(tid, t):  # same look as the race: team-coloured bar, logo at its tip, c
 
 # Rows share the iframe height, so the list fits any screen (same approach as the race page).
 doc = f"""<style>
-html,body{{margin:0;height:100%;overflow:hidden;background:#121110;color:#f2f0ee;font:14px system-ui,sans-serif}}
+{theme_css()}
+html,body{{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-size:14px}}
 #c{{display:flex;flex-direction:column;height:100%;gap:4px}}
 .r{{flex:1;min-height:0;display:flex;align-items:center;gap:12px;font-size:clamp(11px,2.6vh,28px)}}
 .n{{width:16%;text-align:right}}

@@ -1,14 +1,18 @@
 """stats.swehockey.se (the Swedish Ice Hockey Association's statistics): plain HTML pages, no API.
-The importer uses it only to fill what shl.se/sdhl.se lack (see CLAUDE.md). Fetching is in `get`; everything else is pure parsing."""
+The importer uses it only to fill what shl.se/sdhl.se lack (see CLAUDE.md). `Swehockey` does the fetching; the parsers are pure
+functions over page text; `GoalieMatcher` and `TeamCodes` join its rows to the league sites'."""
 import html
 import re
 import time
 import unicodedata
 from collections import Counter
-
-from counts import final_winner
+from dataclasses import dataclass, replace
+from typing import Callable
 
 import requests
+
+from models import Game, Standing
+from playoff import Playoff
 
 BASE = "https://stats.swehockey.se"
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; hockey-stats/0.1)"}
@@ -21,11 +25,78 @@ SKATER = ("rk", "no", "name", "pos", "gp", "g", "a", "tp", "pim", "plus", "minus
 GOALIE = ("rk", "no", "name", "gpt", "gp", "gpi", "mip", "ga", "svs", "sog", "svs_pct", "gaa", "so", "w", "l")
 
 
-def get(path: str) -> str:
-    time.sleep(1)  # be polite: a few dozen pages per run
-    r = requests.get(BASE + path, headers=HEADERS, timeout=90)
-    r.raise_for_status()
-    return r.text
+@dataclass(frozen=True)
+class SweSkater:
+    """A skater row of a 'Players By Team' page (only the columns the app stores)."""
+    team: str
+    name: str
+    gp: int | None = None
+    tp: int | None = None
+    g: int | None = None
+    a: int | None = None
+    pim: int | None = None
+    gwg: int | None = None
+    ppg: int | None = None
+    sog: int | None = None
+    plus: int | None = None
+    minus: int | None = None
+    plus_minus: int | None = None
+
+
+@dataclass(frozen=True)
+class SweGoalie:
+    """A goalie row. gpi = games played in, mip = minutes played in seconds, ranked = over 40% of the team's time."""
+    team: str
+    name: str
+    gp: int | None = None
+    gpi: int | None = None
+    svs: int | None = None
+    ga: int | None = None
+    w: int | None = None
+    l: int | None = None
+    so: int | None = None
+    mip: int | None = None
+    ranked: bool = False
+
+
+def _only(cls, x: dict) -> dict:
+    return {k: v for k, v in x.items() if k in cls.__dataclass_fields__}
+
+
+class Swehockey:
+    """The site's pages, fetched politely (a pause before every request: a few dozen pages per run)."""
+
+    def __init__(self, delay: float = 1.0) -> None:
+        self.delay = delay
+
+    def get(self, path: str) -> str:
+        time.sleep(self.delay)
+        r = requests.get(BASE + path, headers=HEADERS, timeout=90)
+        r.raise_for_status()
+        return r.text
+
+    def seasons(self, league: str, skip: set[str] = frozenset()) -> dict[str, dict]:
+        """{'2011/2012': {'regular': id, 'playoff': id}} for every season of a league. Each season page is fetched to read its
+        series menu (the season menu may link any of its series); seasons in `skip` are not fetched."""
+        out = {}
+        for path, label in _selects(self.get(f"/ScheduleAndResults/Overview/{ENTRY[league]}"))[0]:
+            if not re.fullmatch(r"\d{4}-\d{2}", label) or season_name(label) in skip:
+                continue  # 'Cups' and seasons already known
+            page = self.get(path)
+            ids = series_ids(_selects(page)[1])
+            if ids == {"regular": None, "playoff": None}:  # a season with one series has no series menu (SHL 2019/20: playoffs cancelled)
+                ids = series_ids([(path, _text((re.search(r"<h1>(.*?)</h1>", page, re.S) or [None, ""])[1]))])
+            out[season_name(label)] = ids
+        return out
+
+    def standings(self, series: int) -> list[Standing]:
+        return standings(self.get(f"/ScheduleAndResults/Standings/{series}"))
+
+    def final(self, series: int) -> tuple[str, str] | None:
+        return final(self.get(f"/ScheduleAndResults/Overview/{series}"))
+
+    def players(self, series: int) -> tuple[list[SweSkater], list[SweGoalie]]:
+        return players_by_team(self.get(f"/Teams/Info/PlayersByTeam/{series}"))
 
 
 def _text(s: str) -> str:
@@ -63,32 +134,62 @@ def name_key(name: str) -> str:
     return re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower())
 
 
-def match_goalies(site: list[dict], goalies: list[dict], code) -> dict:
-    """{site row id: (minutes, ranked flag)} for site goalie rows (id, player_name, team_code, gpi) from Swehockey's goalies
-    (with 'ranked' set). By name ignoring accents, on the same team if the name has several rows; a site row covering two
-    teams (one row for a traded goalie) gets the sum of her rows. Without a name match (married names such as Mäkinen ->
-    Suonpää, site typos), the one goalie of that team with the same games-in-game count."""
-    by_name: dict[str, list] = {}
-    for g in goalies:
-        by_name.setdefault(name_key(g["name"]), []).append(g)
-    out, used = {}, set()
-    for r in site:
-        cands = by_name.get(name_key(r["player_name"]), [])
-        same_team = [g for g in cands if code(g["team"]) == r["team_code"]]
-        if len(same_team) == 1 and same_team[0]["gpi"] == r["gpi"]:
-            picked = same_team
-        elif cands and sum(g["gpi"] or 0 for g in cands) == r["gpi"]:
-            picked = cands  # the site's one row covers all her teams that season
-        else:
-            picked = same_team if len(same_team) == 1 else cands if len(cands) == 1 else []
-        if not picked:
-            picked = [g for g in goalies if code(g["team"]) == r["team_code"] and g["gpi"] == r["gpi"] and id(g) not in used
-                      and name_key(g["name"]) not in {name_key(x["player_name"]) for x in site}]
-            if len(picked) != 1:
-                continue
-        used.update(id(g) for g in picked)
-        out[r["id"]] = (sum(g["mip"] or 0 for g in picked) or None, any(g["ranked"] for g in picked))
-    return out
+class TeamCodes:
+    """{Swehockey team name: the league site's team code}. Learned per season from the players both sources list, and kept
+    across seasons so an old season's clubs reuse what newer ones taught."""
+
+    def __init__(self, known: dict[str, str] | None = None) -> None:
+        self.known = dict(known or {})
+
+    def learn(self, players: list, site_rows: list[dict]) -> None:
+        """Vote by the players listed in both (a site name with more than one code that season, a traded player, does not vote)."""
+        codes: dict[str, set] = {}
+        for r in site_rows:
+            codes.setdefault(r["player_name"], set()).add(r["team_code"])
+        votes: dict[str, Counter] = {}
+        for p in players:
+            c = codes.get(p.name)
+            if c and len(c) == 1:
+                votes.setdefault(p.team, Counter())[next(iter(c))] += 1
+        self.known |= {team: c.most_common(1)[0][0] for team, c in votes.items()}
+
+    def __call__(self, team: str) -> str:
+        return self.known.get(team, team)  # ponytail: a club no site row ever matched keeps Swehockey's full name as its code
+
+
+class GoalieMatcher:
+    """Pairs the league site's goalie rows with Swehockey's goalies (ranked flag set) to take their minutes and ranking."""
+
+    def __init__(self, goalies: list[SweGoalie], code: Callable[[str], str]) -> None:
+        self.goalies, self.code = goalies, code
+        self.by_name: dict[str, list[SweGoalie]] = {}
+        for g in goalies:
+            self.by_name.setdefault(name_key(g.name), []).append(g)
+
+    def match(self, site: list[dict]) -> dict:
+        """{site row id: (minutes, ranked flag)} for site rows (id, player_name, team_code, gpi). By name ignoring accents, on the
+        same team if the name has several rows; a site row covering two teams (one row for a traded goalie) gets the sum of her
+        rows. Without a name match (married names such as Mäkinen -> Suonpää, site typos), the one goalie of that team with the
+        same games-in-game count."""
+        site_names = {name_key(x["player_name"]) for x in site}
+        out, used = {}, set()
+        for r in site:
+            cands = self.by_name.get(name_key(r["player_name"]), [])
+            same_team = [g for g in cands if self.code(g.team) == r["team_code"]]
+            if len(same_team) == 1 and same_team[0].gpi == r["gpi"]:
+                picked = same_team
+            elif cands and sum(g.gpi or 0 for g in cands) == r["gpi"]:
+                picked = cands  # the site's one row covers all her teams that season
+            else:
+                picked = same_team if len(same_team) == 1 else cands if len(cands) == 1 else []
+            if not picked:
+                picked = [g for g in self.goalies if self.code(g.team) == r["team_code"] and g.gpi == r["gpi"] and id(g) not in used
+                          and name_key(g.name) not in site_names]
+                if len(picked) != 1:
+                    continue
+            used.update(id(g) for g in picked)
+            out[r["id"]] = (sum(g.mip or 0 for g in picked) or None, any(g.ranked for g in picked))
+        return out
 
 
 def season_name(label: str) -> str:
@@ -107,22 +208,7 @@ def series_ids(options: list[tuple[str, str]]) -> dict[str, int | None]:
     return out
 
 
-def seasons(league: str, skip: set[str] = frozenset()) -> dict[str, dict]:
-    """{'2011/2012': {'regular': id, 'playoff': id}} for every season of a league. Each season page is fetched to read its
-    series menu (the season menu may link any of its series); seasons in `skip` are not fetched."""
-    out = {}
-    for path, label in _selects(get(f"/ScheduleAndResults/Overview/{ENTRY[league]}"))[0]:
-        if not re.fullmatch(r"\d{4}-\d{2}", label) or season_name(label) in skip:
-            continue  # 'Cups' and seasons already known
-        page = get(path)
-        ids = series_ids(_selects(page)[1])
-        if ids == {"regular": None, "playoff": None}:  # a season with one series has no series menu (SHL 2019/20: playoffs cancelled)
-            ids = series_ids([(path, _text((re.search(r"<h1>(.*?)</h1>", page, re.S) or [None, ""])[1]))])
-        out[season_name(label)] = ids
-    return out
-
-
-def players_by_team(page: str) -> tuple[list[dict], list[dict]]:
+def players_by_team(page: str) -> tuple[list[SweSkater], list[SweGoalie]]:
     """Skaters and goalies from a 'Players By Team' page: one section per team, each opened by <a id="Team name">."""
     skaters, goalies = [], []
     for team, section in re.findall(r'<a id="([^"]+)">\s*</a>(.*?)(?=<a id="|\Z)', page, re.S):
@@ -134,25 +220,26 @@ def players_by_team(page: str) -> tuple[list[dict], list[dict]]:
             if cols is None:
                 continue
             x = dict(zip(cols, r))
-            row = {"team": team, "name": flip_name(x["name"]), **{k: _int(v) for k, v in x.items() if k not in ("name", "pos", "mip")}}
+            row = {k: _int(v) for k, v in x.items() if k not in ("name", "pos", "mip")}
             if cols is GOALIE:
-                goalies.append(row | {"mip": mip_seconds(x["mip"])})
+                goalies.append(SweGoalie(team, flip_name(x["name"]), **_only(SweGoalie, row), mip=mip_seconds(x["mip"])))
             else:
-                skaters.append(row)
+                skaters.append(SweSkater(team, flip_name(x["name"]), **_only(SweSkater, row)))
     return skaters, goalies
 
 
-def ranked(goalies: list[dict]) -> set[tuple[str, str]]:
-    """(team, name) of the goalies Swehockey ranks: more than 40% of their team's total game time (its stated rule).
+def mark_ranked(goalies: list[SweGoalie]) -> list[SweGoalie]:
+    """The goalies with `ranked` set for those Swehockey ranks: more than 40% of their team's total game time (its stated rule).
     ponytail: team time = the sum of its goalies' minutes, so empty-net time is not counted; close enough for a 40% cut."""
     total: dict[str, int] = {}
     for g in goalies:
-        total[g["team"]] = total.get(g["team"], 0) + (g["mip"] or 0)
-    return {(g["team"], g["name"]) for g in goalies if g["mip"] and g["mip"] > 0.4 * total[g["team"]]}
+        total[g.team] = total.get(g.team, 0) + (g.mip or 0)
+    return [replace(g, ranked=bool(g.mip and g.mip > 0.4 * total[g.team])) for g in goalies]
 
 
-def standings(page: str) -> list[dict]:
-    """Rows of a 'Standings' page, columns read by their header names (RK Team GP W T L GF:GA GD TP OTW OTL GWSW GWSL)."""
+def standings(page: str) -> list[Standing]:
+    """Rows of a 'Standings' page (team_id left empty: the importer matches clubs), columns read by their header names
+    (RK Team GP W T L GF:GA GD TP OTW OTL GWSW GWSL)."""
     out, head = [], None
     for r in _rows(page):
         if not r or not r[0]:
@@ -164,19 +251,18 @@ def standings(page: str) -> list[dict]:
             m = re.match(r"(\d+):(\d+)", x.get("GF:GA (GD)", ""))
             n = lambda k: _int(x.get(k, "")) or 0
             # W/L are regulation results; T counts games decided in overtime or shootout (OTW/OTL/GWSW/GWSL).
-            out.append({"team": x["Team"], "rank": int(x["RK"]), "gp": _int(x["GP"]), "w": _int(x["W"]), "l": _int(x["L"]),
-                        "otw": n("OTW") + n("GWSW"), "otl": n("OTL") + n("GWSL"), "gf": int(m[1]) if m else None,
-                        "ga": int(m[2]) if m else None, "pts": _int(x["TP"])})
+            out.append(Standing(x["Team"], "", int(x["RK"]), _int(x["GP"]), _int(x["W"]), n("OTW") + n("GWSW"), _int(x["L"]), n("OTL") + n("GWSL"),
+                                int(m[1]) if m else None, int(m[2]) if m else None, _int(x["TP"])))
         elif out:
             break  # the 'Home' and 'Away' tables follow the total
     return out
 
 
-def games(page: str) -> list[dict]:
+def games(page: str) -> list[Game]:
     """Played games on a playoff Overview page: '|2026-03-17|Behrn Arena|Örebro HK - Luleå HF|2 - 6|' (venue may be missing).
     Only for pages without series rows; see `final` for why."""
     text = re.sub(r"\s+", " ", "|".join(_text(c) for c in re.split(r"<[^>]+>", page) if c.strip()))
-    return [{"date": d, "home": h.strip(), "away": a.strip(), "hg": int(x), "ag": int(y)}
+    return [Game(d, h.strip(), a.strip(), int(x), int(y))
             for d, h, a, x, y in re.findall(r"(?:^|\|)(\d{4}-\d\d-\d\d)\|(?:[^|]*\|)?([^|]+?) - ([^|]+?)\|(\d+) - (\d+)(?=\||$)", text)]
 
 
@@ -193,20 +279,6 @@ def final(page: str) -> tuple[str, str] | None:
         if re.fullmatch(r"Final\b.*", head) and not head.startswith("Finals"):
             found = (_text(m[1]), int(m[2]), int(m[3]))
     if not found:  # old SHL pages (2002/03-2006/07) have no series rows, only games: fall back to them
-        return None if rows else final_winner(games(page))
+        return None if rows else Playoff(games(page)).final()
     a, _, b = found[0].partition(" - ")
     return (a.strip(), b.strip()) if found[1] > found[2] else (b.strip(), a.strip()) if found[2] > found[1] else None
-
-
-def learn_codes(players: list[dict], site_rows: list[dict]) -> dict[str, str]:
-    """{Swehockey team name: the league site's team code}, voted by the players both sources list in the same season
-    (a site name with more than one code that season, a traded player, does not vote)."""
-    codes: dict[str, set] = {}
-    for r in site_rows:
-        codes.setdefault(r["player_name"], set()).add(r["team_code"])
-    votes: dict[str, Counter] = {}
-    for p in players:
-        c = codes.get(p["name"])
-        if c and len(c) == 1:
-            votes.setdefault(p["team"], Counter())[next(iter(c))] += 1
-    return {team: c.most_common(1)[0][0] for team, c in votes.items()}

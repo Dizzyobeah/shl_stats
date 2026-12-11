@@ -1,16 +1,15 @@
-import psycopg
 import streamlit as st
 
 import db
+from views import Theme
 
 
 LEAGUES = {"SHL": "shl", "SDHL": "sdhl"}  # label shown in the sidebar -> league key in the database
-NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
 
 
 @st.cache_resource
-def conn():
-    return db.connect()  # the importer container creates the schema
+def store() -> db.Store:
+    return db.Store(db.connect())  # the importer container creates the schema
 
 
 def league() -> str:
@@ -26,34 +25,18 @@ def stage() -> str:
     return STAGES[st.session_state.get("stage_label", "Regular season")]
 
 
-# Design tokens for the chart iframes (they cannot see Streamlit's theme); same values as .streamlit/config.toml.
-# ink/on_ink = the black (white in dark mode) marketing pill button, hair = 1px dividers, mute = quiet text.
-TOKENS = {
-    "light": dict(bg="#ffffff", surface="#f1f4f7", fg="#0a1317", mute="#5d6c7b", hair="#ced0d4", ink="#0a1317", on_ink="#ffffff", accent="#0064e0"),
-    "dark": dict(bg="#0a1317", surface="#141f26", fg="#f1f4f7", mute="#8595a4", hair="#27343d", ink="#ffffff", on_ink="#0a1317", accent="#4599ff"),
-}
-
-
-def theme() -> str:
+def theme_name() -> str:
     """'light' or 'dark': what the user picked in Streamlit's Settings menu (or the system setting)."""
     return "dark" if st.context.theme.type == "dark" else "light"
 
 
-def theme_css() -> str:
-    """:root custom properties for the chart iframes, plus the shared font stack."""
-    v = "".join(f"--{k.replace('_', '-')}:{c};" for k, c in TOKENS[theme()].items())
-    return f":root{{{v}}}body{{font-family:{FONT}}}"
-
-
-FONT = '"Optimistic VF",Montserrat,Helvetica,Arial,"Noto Sans",sans-serif'
+def theme() -> Theme:
+    """The matching design tokens, for the chart iframes."""
+    return Theme.named(theme_name())
 
 
 def ready(league_key: str) -> bool:
-    """True once the importer has stored at least one standing for this league."""
-    try:
-        return bool(conn().execute("SELECT EXISTS (SELECT 1 FROM standing WHERE league = %s) AS e", (league_key,)).fetchone()["e"])
-    except psycopg.errors.UndefinedTable:
-        return False
+    return store().ready(league_key)
 
 
 def style():

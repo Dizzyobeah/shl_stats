@@ -3,21 +3,18 @@ import pathlib
 
 import streamlit as st
 
-import db
-from counts import load_seasons, race, team_assets
-from ui import conn, fit_iframe, league, ready, theme, theme_css
+from counts import Race
+from ui import fit_iframe, league, ready, store, theme_name
+from views import Theme
 
 TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL (Riksserien until 2016), 2011/12 → now"}
+TEMPLATE = pathlib.Path(__file__).parent / "race.html"
 
 
 @st.cache_data(ttl=3600)  # the importer container refreshes the database daily
 def page(league_key: str, theme_name: str) -> str:
-    data = race(load_seasons(db.season_rows(conn(), league_key)))
-    assets = team_assets(conn())
-    for tid in data["teams"]:  # only this league's teams; the logos table holds every league's clubs
-        data["teams"][tid] |= assets.get(tid, {})
-    html = (pathlib.Path(__file__).parent / "race.html").read_text().replace("__THEME__", theme_css()).replace("__DATA__", json.dumps(data).replace("</", "<\\/"))
-    return html
+    data = Race.from_rows(store().season_rows(league_key)).to_dict(store().team_assets())
+    return TEMPLATE.read_text().replace("__THEME__", Theme.named(theme_name).css()).replace("__DATA__", json.dumps(data).replace("</", "<\\/"))
 
 
 key = league()
@@ -27,4 +24,4 @@ if not ready(key):
     st.stop()
 fit_iframe()
 st.caption("Updated daily.")
-st.iframe(page(key, theme()), height=600)
+st.iframe(page(key, theme_name()), height=600)

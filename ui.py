@@ -18,6 +18,14 @@ def league() -> str:
     return LEAGUES[st.session_state.get("league_label", "SHL")]
 
 
+STAGES = {"Regular season": "regular", "Playoffs": "playoffs"}  # label in the sidebar -> stage in the database
+
+
+def stage() -> str:
+    """Regular season or playoffs, chosen in the sidebar; the top players and goalies pages read it."""
+    return STAGES[st.session_state.get("stage_label", "Regular season")]
+
+
 def ready(league_key: str) -> bool:
     """True once the importer has stored at least one standing for this league."""
     try:

@@ -37,7 +37,7 @@ Regular-season ids from the layout (state = whether the season is still running)
 | 2014/2015 | `qQ9-2e1a12Cb6n` | closed (goalie data fails, see below) |
 
 Gaps in the layout:
-- **2015/2016 has no regular-season entry**, only a `qualdown` entry (`qRe-8DabfKfAU`). The layout also lists 2013/2014 only as `playoff` (`qQ9-8c5fPtAtM`). Team data for those years may exist under another id that the layout does not show; not tested.
+- **2015/2016 has no regular-season entry**, only a `qualdown` entry (`qRe-8DabfKfAU`). The layout also lists 2013/2014 only as `playoff` (`qQ9-8c5fPtAtM`). Team data for those years may exist under another id that the layout does not show; not tested. stats.swehockey.se has every season from 2011/12, see `swehockey.md`.
 - Game types in the layout: `regular`, `playoff`, `qualdown`, `qualup`. Use `--game-type` in the script.
 
 ## Teams for 2026/27 (regular season, 10 teams)
@@ -107,7 +107,7 @@ Module names are the SHL ones minus the modules missing from SDHL's layout (`pla
 | `goalkeepers_summary` | Rank, Player, Team, GP, GPI, GA, GAA, W, T, L, SO, SVS, SVSPerc, MIP |
 | `goalkeepers_shotAgainst` | GP, GPI, GA, SOGA, SVS, SVSPerc |
 
-**Goalie coverage:** 2016/17 through 2026/27 return rows. 2014/15 and 2013/14 playoff return HTTP 500. Ranking: SDHL rows have no `ValidRanking` flag, and the feed has no minutes-played figure (MIP is always empty), so shl.se's qualification rule cannot be reproduced. The app uses 10 games in game as a stand-in: 10 is the smallest games-in-game count that shl.se ever flagged valid in SHL data. This is a stand-in, not the official rule.
+**Goalie coverage:** 2016/17 through 2026/27 return rows. 2014/15 and 2013/14 playoff return HTTP 500. Ranking: SDHL rows have no `ValidRanking` flag, and the feed has no minutes-played figure (MIP is always empty). Swehockey's goalie pages state the rule (over 40% of the team's game time) and carry the minutes, so the app takes the minutes from there and applies that rule (`swehockey.md`).
 
 ### Standings, teams
 

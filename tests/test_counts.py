@@ -31,9 +31,10 @@ def test_titles_skip_active_season():
 def test_parse_seasons():
     from importer import parse_seasons
     rec = "{state:%s,ssgtUuid:%s,gameType:{uuid:g,code:%s,deleted:d,name:n},season:{uuid:u,code:c,deleted:d,name:%s},series:{uuid:v,code:%s}}"
-    html = ("<script>window.__INITIAL_STATE__=(function(a,b$,c,d,e,f){return [" + rec % ("a", "b$", "c", "d", "e") + "," + rec % ("a", "b$", "c", "d", "f")
-            + "]}(\"closed\",\"qd0-1\",\"regular\",\"2000/2001\",\"SHL\",\"Allsvenskan\"));</script>")
-    assert parse_seasons(html) == [{"name": "2000/2001", "ssgt": "qd0-1", "state": "closed"}]
+    html = ("<script>window.__INITIAL_STATE__=(function(a,b$,c,d,e,f,p1,p2){return [" + rec % ("a", "b$", "c", "d", "e") + ","
+            + rec % ("a", "b$", "c", "d", "f") + "," + rec % ("a", "p1", "p2", "d", "e")
+            + "]}(\"closed\",\"qd0-1\",\"regular\",\"2000/2001\",\"SHL\",\"Allsvenskan\",\"qd0-2\",\"playoff\"));</script>")
+    assert parse_seasons(html) == [{"name": "2000/2001", "ssgt": "qd0-1", "state": "closed", "playoff_ssgt": "qd0-2", "playoff_state": "closed"}]
 
 
 def test_careers():

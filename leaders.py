@@ -16,8 +16,8 @@ def guard(league_key: str) -> None:
         st.stop()
 
 
-def skaters(league_key: str, season: str | None) -> pd.DataFrame:
-    p = careers(db.player_rows(conn(), league_key, season))
+def skaters(league_key: str, season: str | None, stage: str) -> pd.DataFrame:
+    p = careers(db.player_rows(conn(), league_key, season, stage))
     return pd.DataFrame({
         "Rank": [x["rank"] for x in p], "Spelare": [x["name"] for x in p], "LAG": [", ".join(x["teams"]) for x in p],
         "GP": [x["gp"] for x in p], "TP": [x["tp"] for x in p], "G": [x["g"] for x in p], "A": [x["a"] for x in p],
@@ -27,8 +27,8 @@ def skaters(league_key: str, season: str | None) -> pd.DataFrame:
     })
 
 
-def goalies(league_key: str, season: str | None) -> pd.DataFrame:
-    g = goalie_careers(db.goalie_rows(conn(), league_key, season))
+def goalies(league_key: str, season: str | None, stage: str) -> pd.DataFrame:
+    g = goalie_careers(db.goalie_rows(conn(), league_key, season, stage))
     return pd.DataFrame({
         "Rank": [x["rank"] for x in g], "Spelare": [x["name"] for x in g], "LAG": [", ".join(x["teams"]) for x in g],
         "GP": [x["gp"] for x in g], "GPI": [x["gpi"] for x in g], "SVS": [x["svs"] for x in g],
@@ -39,6 +39,16 @@ def goalies(league_key: str, season: str | None) -> pd.DataFrame:
     })
 
 
+STAGE = {"regular": "Regular-season", "playoffs": "Playoff"}
+GOALIE_RULE = {"shl": "Ranked by SVS% among goalies with enough ice time (shl.se's rule; Swehockey's for 2000/01-2005/06: "
+                      "over 40% of the team's game time); others listed after, unranked.",
+               "sdhl": "Ranked by SVS% among goalies with over 40% of their team's game time (Swehockey's rule, from its minutes); "
+                       "others listed after, unranked."}
+
+
 def show(df: pd.DataFrame) -> None:
+    if df.empty:
+        st.info("No games recorded yet.")
+        return
     st.dataframe(df.head(500), hide_index=True, width="stretch", height=700,
                  column_config={"Spelare": st.column_config.TextColumn(width="medium")})

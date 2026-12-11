@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Streamlit app over two leagues, SHL/Elitserien (men, 1975/76 → now) and SDHL (women, 2013/14 → now), fed from the shl.se and sdhl.se statistics JSON APIs into PostgreSQL. A sidebar menu picks the league; every page shows the same statistics for it: animated bar-chart race of cumulative seasons per team, league titles, and top players/goalies (all time and current season). Deployed with Dokploy from `docker-compose.yml`.
+A Streamlit app over two leagues, SHL/Elitserien (men, 1975/76 → now) and SDHL (women, 2011/12 → now; Riksserien until 2016), fed from the shl.se and sdhl.se statistics JSON APIs into PostgreSQL, with gaps filled from stats.swehockey.se. Sidebar menus pick the league and regular season/playoffs; every page shows the same statistics for the league: animated bar-chart race of cumulative seasons per team, SM champions (or regular-season winners), and top players/goalies (all time and current season). Deployed with Dokploy from `docker-compose.yml`.
 
 ## Commands
 
@@ -27,11 +27,13 @@ docker build -t hockey-stats .                                           # one i
 
 ## Architecture
 
-**Two containers, one image** (`docker-compose.yml`): `importer` (`python importer.py`) is the only thing that talks to shl.se and writes data; `app` (Streamlit) only reads Postgres. The web side shows a "loading" message (`ui.ready()`) until the importer has stored the first standings. The web service must stay named `app`: the Dokploy domain is attached to that service name.
+**Two containers, one image** (`docker-compose.yml`): `importer` (`python importer.py`) is the only thing that talks to shl.se, sdhl.se and stats.swehockey.se and writes data; `app` (Streamlit) only reads Postgres. The web side shows a "loading" message (`ui.ready()`) until the importer has stored the first standings. The web service must stay named `app`: the Dokploy domain is attached to that service name.
 
-**Data flow**: `schema.sql` (idempotent, applied by `importer.main` via `db.init`) → `importer.py` → tables `season`, `team` (logo bytea + brand colour), `standing`, `player_stat`, `goalie_stat` → `db.py` row loaders → pure functions in `counts.py` (`race`, `titles`, `careers`, `goalie_careers`, `team_assets`) → pages. No JSON/data files exist or may be baked into the image.
+**Data flow**: `schema.sql` (idempotent, applied by `importer.main` via `db.init`) → `importer.py` (+ `swehockey.py`) → tables `season`, `team` (logo bytea + brand colour), `standing`, `player_stat`, `goalie_stat` → `db.py` row loaders → pure functions in `counts.py` (`race`, `titles`, `careers`, `goalie_careers`, `team_assets`, `final_winner`, `match_team`) → pages. No JSON/data files exist or may be baked into the image.
 
 **Leagues**: `season`, `standing`, `player_stat` and `goalie_stat` carry a `league` column (`'shl'` or `'sdhl'`) and are keyed by it, because both leagues use season names like `2025/2026`. `team` is keyed by `team_id` alone (the ids differ between leagues). Every `db.py` loader takes a league. The page menu lives in `app.py` (`st.sidebar.selectbox`, key `league_label`); pages read it through `ui.league()`. The schema upgrade for databases created before the column existed is a guarded `DO` block at the end of the table definitions in `schema.sql`; it keeps all existing rows as `shl`.
+
+**Stages and sources**: `player_stat`/`goalie_stat` also carry `stage` (`'regular'` or `'playoffs'`, in the unique key); the second sidebar menu (key `stage_label`, `ui.stage()`) picks it for the top players/goalies pages. The league sites are primary: the regular and playoff ids (`season.ssgt`, `playoff_ssgt`) come from their season lists. stats.swehockey.se (`swehockey.py`, HTML parsing, reference in `.claude/skills/shl-stats-api/references/swehockey.md`) only fills what they lack, never storing a row twice: `fill_from_swehockey` inserts skaters/goalies for a season and stage the site has none of (SHL goalies 2000/01-2005/06, SDHL 2011/12-2015/16) and fills SDHL goalie minutes; `swehockey_standings` supplies tables the site lacks; Swehockey rows have no player uuid and flipped names (`Last, First` → `First Last`), and team codes learned from the same season's site rows (`learn_codes`). Swehockey series ids are `season.swe_regular`/`swe_playoff` (`discover_swehockey`). `season.champion_id` is the SM final's winner (`update_champions`: shl.se's playoff games via `counts.final_winner` for SHL, skipping a bronze match; Swehockey's "Final" series row via `swehockey.final` for SDHL and for SHL seasons whose games shl.se lists without names or with codes; names matched to a club by `counts.match_team`), set only once `playoff_state` is closed; `NO_CHAMPION` lists stopped finals. The second guarded `DO` block in `schema.sql` adds these columns to older databases.
 
 **Importer specifics** (`importer.py`):
 - `LEAGUES` in `importer.py` holds each league's site, provider and series. SHL's season list is discovered from the standings page's minified `window.__INITIAL_STATE__` IIFE (`parse_seasons`: zip params with args, regex over records; names may contain `$`); SDHL's comes from `layout-info` (`layout_seasons`). The SHL `season` rows are also seeded in `schema.sql`. A season flipping `active`→`closed` gets its final table fetched first, then closed.
@@ -39,7 +41,7 @@ docker build -t hockey-stats .                                           # one i
 - A season the API cannot serve (SDHL 2014/15 returns HTTP 500 for players and goalies) is logged and skipped; it must not stop the other seasons.
 - Closed seasons already stored are skipped; only the seasons in progress are re-fetched daily. Logos are downloaded once; brand colour is picked from the SVG (`brand_colour`), hand-fixable with `UPDATE team SET colour=…`.
 
-**Pages**: `app.py` is only the `st.navigation` router. `race_page.py` injects JSON into `race.html` (custom SVG + requestAnimationFrame chart, sized from the iframe/window, rows rescale as teams enter) and shows it with `st.iframe`; `titles_page.py` renders an HTML/CSS bar list in an iframe; both use `ui.fit_iframe()` (CSS overrides for Streamlit's fixed 600px iframe wrapper, phone breakpoint at 640px). The four player/goalie pages are thin wrappers over `leaders.py`.
+**Pages**: `app.py` is only the `st.navigation` router. `race_page.py` injects JSON into `race.html` (custom SVG + requestAnimationFrame chart, sized from the iframe/window, rows rescale as teams enter) and shows it with `st.iframe`; `titles_page.py` renders an HTML/CSS bar list in an iframe (SM champions via `db.champion_rows`, or regular-season winners, both through `counts.titles`); both use `ui.fit_iframe()` (CSS overrides for Streamlit's fixed 600px iframe wrapper, phone breakpoint at 640px). The four player/goalie pages are thin wrappers over `leaders.py`.
 
 ## PWA
 
@@ -48,10 +50,11 @@ Streamlit has no built-in PWA support (1.68 ships no manifest link or service wo
 ## Data gotchas
 
 - SDHL's API ignores almost every filter (position, home/away, opponent, last-N, age group), so the app never asks for them; it only uses team filtering and standings location. Its summary also lacks time on ice (`toi_seconds` is NULL for SDHL, so TOI/GP is blank) and has no all-time table. The full SDHL reference is `.claude/skills/shl-stats-api/references/sdhl.md`.
-- Goalie stats on shl.se start 2006/07 (earlier seasons return empty lists); the all-time goalie page deliberately starts there. SDHL goalie data starts 2016/17. Goalies are ranked by SVS% only if shl.se's `ValidRanking` flag was true in some season; SDHL has no such flag and no minutes figure, so the app ranks SDHL goalies with at least 10 games in game (`SDHL_MIN_GOALIE_GPI` in `importer.py`, the smallest count shl.se ever flagged); this is a stand-in, not the official rule.
+- Goalie stats on shl.se start 2006/07 (Swehockey fills 2000/01-2005/06; nothing exists earlier); sdhl.se's start 2016/17 (Swehockey fills from 2011/12). Goalies are ranked by SVS% only if `valid_ranking` was true in some season: shl.se's `ValidRanking` flag for SHL site rows, otherwise Swehockey's stated rule (over 40% of the team's game time, from its minutes; `swehockey.ranked`).
+- Swehockey has the same numbers as the league sites where both cover a season. sdhl.se stores zero overtime wins/losses for some seasons (2016/17), Swehockey has them; the site's table is kept (sites are primary).
 - Old seasons have no player uuid; `counts._player_key` joins id-less rows to the one player with the same name, so namesakes can merge.
 - Player/goalie keys are only unique per (season, uuid, name, team); a traded player has one row per team.
-- The titles page counts the regular-season table leader (rank 1) of closed seasons, not playoff champions.
+- The titles page shows SM champions by default (SHL from 1975/76, SDHL from 2011/12); "Regular-season winners" counts the table leader (rank 1) of closed seasons.
 
 ## Repo notes
 

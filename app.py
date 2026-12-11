@@ -1,8 +1,9 @@
 import streamlit as st
 
 st.set_page_config(page_title="Hockey stats: SHL and SDHL", layout="wide")
-# The league choice is kept in session state; every page reads it through ui.league().
+# The choices are kept in session state; pages read them through ui.league() and ui.stage().
 st.sidebar.selectbox("League", ["SHL", "SDHL"], key="league_label")
+st.sidebar.selectbox("Games", ["Regular season", "Playoffs"], key="stage_label", help="Used by the top players and goalies pages")
 st.navigation([
     st.Page("race_page.py", title="Seasons race", icon="🏒", default=True),
     st.Page("titles_page.py", title="League titles", icon="🏆"),

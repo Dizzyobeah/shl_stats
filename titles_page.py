@@ -11,9 +11,17 @@ st.title("League titles")
 if not ready(key):
     st.info("Loading the data for the first time, this takes a few minutes. Reload the page then.")
     st.stop()
-rows = sorted(titles(db.season_rows(conn(), key)).items(), key=lambda kv: (-kv[1]["titles"], kv[1]["seasons"][0]))
+kind = st.segmented_control("Count", ["SM champions", "Regular-season winners"], default="SM champions", label_visibility="collapsed")
+source = db.champion_rows(conn(), key) if kind != "Regular-season winners" else db.season_rows(conn(), key)
+rows = sorted(titles(source).items(), key=lambda kv: (-kv[1]["titles"], kv[1]["seasons"][0]))
+if not rows:
+    st.info("No titles recorded yet.")
+    st.stop()
 assets, top = team_assets(conn()), rows[0][1]["titles"]
-st.caption("Ranked 1st when the season ended (season in progress excluded). Updated daily.")
+st.caption({"SHL": "Winners of the SM final (from shl.se's playoff games; 2019/20 had no playoffs). Updated daily.",
+            "SDHL": "Winners of the SM final, from 2011/12 (from stats.swehockey.se; the 2019/20 final was stopped). Updated daily.",
+            "table": "Ranked 1st when the regular season ended (season in progress excluded). Updated daily."}
+           ["table" if kind == "Regular-season winners" else key.upper()])
 
 
 def row(tid, t):  # same look as the race: team-coloured bar, logo at its tip, count after it

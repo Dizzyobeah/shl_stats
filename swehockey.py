@@ -1,0 +1,212 @@
+"""stats.swehockey.se (the Swedish Ice Hockey Association's statistics): plain HTML pages, no API.
+The importer uses it only to fill what shl.se/sdhl.se lack (see CLAUDE.md). Fetching is in `get`; everything else is pure parsing."""
+import html
+import re
+import time
+import unicodedata
+from collections import Counter
+
+from counts import final_winner
+
+import requests
+
+BASE = "https://stats.swehockey.se"
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; hockey-stats/0.1)"}
+# Any old series page of a league works as the entry point: its season menu lists every season of that league.
+ENTRY = {"shl": 18263, "sdhl": 18267}
+REGULAR = re.compile(r"(SHL|Elitserien|SDHL|Riksserien)\b")  # 'Riksserien Damer' was SDHL's name until 2016
+PLAYOFF = re.compile(r"SM[- ]slutspel\b")  # 2020/21 writes it without the hyphen
+SKATER = ("rk", "no", "name", "pos", "gp", "g", "a", "tp", "pim", "plus", "minus", "plus_minus", "gwg", "ppg", "shg", "sog", "sg_pct",
+          "fo_won", "fo_lost", "fo", "fo_pct")
+GOALIE = ("rk", "no", "name", "gpt", "gp", "gpi", "mip", "ga", "svs", "sog", "svs_pct", "gaa", "so", "w", "l")
+
+
+def get(path: str) -> str:
+    time.sleep(1)  # be polite: a few dozen pages per run
+    r = requests.get(BASE + path, headers=HEADERS, timeout=90)
+    r.raise_for_status()
+    return r.text
+
+
+def _text(s: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+
+
+def _rows(page: str) -> list[list[str]]:
+    return [[_text(c) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S)] for r in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S)]
+
+
+def _selects(page: str) -> list[list[tuple[str, str]]]:
+    return [[(v, _text(t)) for v, t in re.findall(r'<option[^>]*value="([^"]*)"[^>]*>(.*?)</option>', m, re.S)]
+            for m in re.findall(r"<select[^>]*>(.*?)</select>", page, re.S)]
+
+
+def _int(v: str) -> int | None:
+    return int(v) if re.fullmatch(r"-?\d+", v or "") else None
+
+
+def mip_seconds(v: str) -> int | None:
+    """'1331:28' -> 79888 (minutes:seconds played)."""
+    m = re.fullmatch(r"(\d+):(\d\d)", v or "")
+    return int(m[1]) * 60 + int(m[2]) if m else None
+
+
+def flip_name(v: str) -> str:
+    """'Holopainen, Elisa' -> 'Elisa Holopainen', the order shl.se/sdhl.se use, so the two sources' names can be joined.
+    The '**' Swehockey puts after the first name of a player who changed teams is dropped."""
+    last, _, first = v.replace("*", "").partition(",")
+    return f"{first.strip()} {last.strip()}".strip() if first else v.strip()
+
+
+def name_key(name: str) -> str:
+    """A name for comparing across sources: no accents, case or punctuation ('Viktorie Švejdová' == 'Viktorie Svejdova')."""
+    return re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower())
+
+
+def match_goalies(site: list[dict], goalies: list[dict], code) -> dict:
+    """{site row id: (minutes, ranked flag)} for site goalie rows (id, player_name, team_code, gpi) from Swehockey's goalies
+    (with 'ranked' set). By name ignoring accents, on the same team if the name has several rows; a site row covering two
+    teams (one row for a traded goalie) gets the sum of her rows. Without a name match (married names such as Mäkinen ->
+    Suonpää, site typos), the one goalie of that team with the same games-in-game count."""
+    by_name: dict[str, list] = {}
+    for g in goalies:
+        by_name.setdefault(name_key(g["name"]), []).append(g)
+    out, used = {}, set()
+    for r in site:
+        cands = by_name.get(name_key(r["player_name"]), [])
+        same_team = [g for g in cands if code(g["team"]) == r["team_code"]]
+        if len(same_team) == 1 and same_team[0]["gpi"] == r["gpi"]:
+            picked = same_team
+        elif cands and sum(g["gpi"] or 0 for g in cands) == r["gpi"]:
+            picked = cands  # the site's one row covers all her teams that season
+        else:
+            picked = same_team if len(same_team) == 1 else cands if len(cands) == 1 else []
+        if not picked:
+            picked = [g for g in goalies if code(g["team"]) == r["team_code"] and g["gpi"] == r["gpi"] and id(g) not in used
+                      and name_key(g["name"]) not in {name_key(x["player_name"]) for x in site}]
+            if len(picked) != 1:
+                continue
+        used.update(id(g) for g in picked)
+        out[r["id"]] = (sum(g["mip"] or 0 for g in picked) or None, any(g["ranked"] for g in picked))
+    return out
+
+
+def season_name(label: str) -> str:
+    """'2011-12' -> '2011/2012'."""
+    y = int(label[:4])
+    return f"{y}/{y + 1}"
+
+
+def series_ids(options: list[tuple[str, str]]) -> dict[str, int | None]:
+    """The regular-season and playoff series among one season's series menu."""
+    out: dict[str, int | None] = {"regular": None, "playoff": None}
+    for path, name in options:
+        for stage, rx in (("regular", REGULAR), ("playoff", PLAYOFF)):
+            if out[stage] is None and path.startswith("/") and rx.match(name):
+                out[stage] = int(path.rstrip("/").rsplit("/", 1)[1])
+    return out
+
+
+def seasons(league: str, skip: set[str] = frozenset()) -> dict[str, dict]:
+    """{'2011/2012': {'regular': id, 'playoff': id}} for every season of a league. Each season page is fetched to read its
+    series menu (the season menu may link any of its series); seasons in `skip` are not fetched."""
+    out = {}
+    for path, label in _selects(get(f"/ScheduleAndResults/Overview/{ENTRY[league]}"))[0]:
+        if not re.fullmatch(r"\d{4}-\d{2}", label) or season_name(label) in skip:
+            continue  # 'Cups' and seasons already known
+        page = get(path)
+        ids = series_ids(_selects(page)[1])
+        if ids == {"regular": None, "playoff": None}:  # a season with one series has no series menu (SHL 2019/20: playoffs cancelled)
+            ids = series_ids([(path, _text((re.search(r"<h1>(.*?)</h1>", page, re.S) or [None, ""])[1]))])
+        out[season_name(label)] = ids
+    return out
+
+
+def players_by_team(page: str) -> tuple[list[dict], list[dict]]:
+    """Skaters and goalies from a 'Players By Team' page: one section per team, each opened by <a id="Team name">."""
+    skaters, goalies = [], []
+    for team, section in re.findall(r'<a id="([^"]+)">\s*</a>(.*?)(?=<a id="|\Z)', page, re.S):
+        team = html.unescape(team).strip()
+        for r in _rows(section):
+            if not r or not r[0].isdigit():
+                continue
+            cols = SKATER if len(r) == len(SKATER) else GOALIE if len(r) == len(GOALIE) else None
+            if cols is None:
+                continue
+            x = dict(zip(cols, r))
+            row = {"team": team, "name": flip_name(x["name"]), **{k: _int(v) for k, v in x.items() if k not in ("name", "pos", "mip")}}
+            if cols is GOALIE:
+                goalies.append(row | {"mip": mip_seconds(x["mip"])})
+            else:
+                skaters.append(row)
+    return skaters, goalies
+
+
+def ranked(goalies: list[dict]) -> set[tuple[str, str]]:
+    """(team, name) of the goalies Swehockey ranks: more than 40% of their team's total game time (its stated rule).
+    ponytail: team time = the sum of its goalies' minutes, so empty-net time is not counted; close enough for a 40% cut."""
+    total: dict[str, int] = {}
+    for g in goalies:
+        total[g["team"]] = total.get(g["team"], 0) + (g["mip"] or 0)
+    return {(g["team"], g["name"]) for g in goalies if g["mip"] and g["mip"] > 0.4 * total[g["team"]]}
+
+
+def standings(page: str) -> list[dict]:
+    """Rows of a 'Standings' page, columns read by their header names (RK Team GP W T L GF:GA GD TP OTW OTL GWSW GWSL)."""
+    out, head = [], None
+    for r in _rows(page):
+        if not r or not r[0]:
+            continue  # spacer rows between groups of the table
+        if r[0] == "RK" and not out:
+            head = r
+        elif head and r[0].isdigit() and len(r) == len(head):
+            x = dict(zip(head, r))
+            m = re.match(r"(\d+):(\d+)", x.get("GF:GA (GD)", ""))
+            n = lambda k: _int(x.get(k, "")) or 0
+            # W/L are regulation results; T counts games decided in overtime or shootout (OTW/OTL/GWSW/GWSL).
+            out.append({"team": x["Team"], "rank": int(x["RK"]), "gp": _int(x["GP"]), "w": _int(x["W"]), "l": _int(x["L"]),
+                        "otw": n("OTW") + n("GWSW"), "otl": n("OTL") + n("GWSL"), "gf": int(m[1]) if m else None,
+                        "ga": int(m[2]) if m else None, "pts": _int(x["TP"])})
+        elif out:
+            break  # the 'Home' and 'Away' tables follow the total
+    return out
+
+
+def games(page: str) -> list[dict]:
+    """Played games on a playoff Overview page: '|2026-03-17|Behrn Arena|Örebro HK - Luleå HF|2 - 6|' (venue may be missing).
+    Only for pages without series rows; see `final` for why."""
+    text = re.sub(r"\s+", " ", "|".join(_text(c) for c in re.split(r"<[^>]+>", page) if c.strip()))
+    return [{"date": d, "home": h.strip(), "away": a.strip(), "hg": int(x), "ag": int(y)}
+            for d, h, a, x, y in re.findall(r"(?:^|\|)(\d{4}-\d\d-\d\d)\|(?:[^|]*\|)?([^|]+?) - ([^|]+?)\|(\d+) - (\d+)(?=\||$)", text)]
+
+
+def final(page: str) -> tuple[str, str] | None:
+    """(winner, loser) of the final on a playoff series' Overview page: the series row (class cupGameTeams) under the 'Final'
+    heading of its schedule, whose score counts series wins ('Skellefteå AIK - Rögle BK' 4 - 1). None if there is none or it
+    is level. The game list below each series is not used: on old pages it repeats the series' team order for every game
+    while the score follows the real home team (SHL 2011/12), so per-game winners come out wrong."""
+    heads = [(m.start(), _text(m[1])) for m in re.finditer(r'class="tdHeader[^"]*"[^>]*>\s*<b>(.*?)</b>', page, re.S)]
+    found, rows = None, 0
+    for m in re.finditer(r"cupGameTeams[^>]*>(.*?)</td>\s*<td[^>]*>\s*<b>\s*(\d+)\s*-\s*(\d+)\s*</b>", page, re.S):
+        rows += 1
+        head = max((h for h in heads if h[0] < m.start()), default=(0, ""))[1]
+        if re.fullmatch(r"Final\b.*", head) and not head.startswith("Finals"):
+            found = (_text(m[1]), int(m[2]), int(m[3]))
+    if not found:  # old SHL pages (2002/03-2006/07) have no series rows, only games: fall back to them
+        return None if rows else final_winner(games(page))
+    a, _, b = found[0].partition(" - ")
+    return (a.strip(), b.strip()) if found[1] > found[2] else (b.strip(), a.strip()) if found[2] > found[1] else None
+
+
+def learn_codes(players: list[dict], site_rows: list[dict]) -> dict[str, str]:
+    """{Swehockey team name: the league site's team code}, voted by the players both sources list in the same season
+    (a site name with more than one code that season, a traded player, does not vote)."""
+    codes: dict[str, set] = {}
+    for r in site_rows:
+        codes.setdefault(r["player_name"], set()).add(r["team_code"])
+    votes: dict[str, Counter] = {}
+    for p in players:
+        c = codes.get(p["name"])
+        if c and len(c) == 1:
+            votes.setdefault(p["team"], Counter())[next(iter(c))] += 1
+    return {team: c.most_common(1)[0][0] for team, c in votes.items()}

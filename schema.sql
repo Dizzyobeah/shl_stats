@@ -4,8 +4,14 @@
 CREATE TABLE IF NOT EXISTS season (
   league text NOT NULL DEFAULT 'shl' CHECK (league IN ('shl', 'sdhl')),
   name   text NOT NULL,                   -- '1975/1976'
-  ssgt   text NOT NULL UNIQUE,            -- StatNet id used by the stats API (unique across leagues)
+  ssgt   text UNIQUE,                     -- regular-season id used by the stats API; NULL for seasons only Swehockey has (SDHL 2011/12-2015/16)
   state  text NOT NULL CHECK (state IN ('closed', 'active')),
+  playoff_ssgt  text,                     -- the league site's playoff id, if it has one
+  playoff_state text,                     -- 'active' until the playoffs end; a champion is only set once it is 'closed'
+  swe_regular   int,                      -- stats.swehockey.se series ids
+  swe_playoff   int,
+  champion_id   text,                     -- the SM champion's team_id (from the final), NULL if not decided or unknown
+  champion_name text,
   PRIMARY KEY (league, name)
 );
 
@@ -27,7 +33,8 @@ CREATE TABLE IF NOT EXISTS standing (
   FOREIGN KEY (league, season) REFERENCES season(league, name)
 );
 
--- Regular-season skater stats, one row per player per team per season. Old seasons have no player uuid.
+-- Skater stats, one row per player per team per season and stage (regular season or playoffs). Old seasons have no player uuid.
+-- Rows come from the league site; Swehockey rows (no uuid) only where the site has none for that season and stage.
 CREATE TABLE IF NOT EXISTS player_stat (
   id bigserial PRIMARY KEY,
   league text NOT NULL DEFAULT 'shl',
@@ -38,11 +45,12 @@ CREATE TABLE IF NOT EXISTS player_stat (
   gp int, tp int, g int, a int, pim int, gwg int, ppg int, sog int, hits int, bks int,
   plus int, minus int, plus_minus int,
   toi_seconds int,                         -- average ice time per game; NULL where not recorded (SDHL has no TOI)
+  stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
   FOREIGN KEY (league, season) REFERENCES season(league, name),
-  UNIQUE NULLS NOT DISTINCT (league, season, player_uuid, player_name, team_code)
+  UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code)
 );
--- Regular-season goalie stats, one row per goalie per team per season (goalkeepers_summary).
--- shl.se starts 2006/07, sdhl.se 2016/17. valid_ranking is SHL-only: SDHL rows never set it.
+-- Goalie stats, one row per goalie per team per season and stage. shl.se starts 2006/07 and sdhl.se 2016/17; Swehockey fills
+-- SHL 2000/01-2005/06, SDHL's older seasons and SDHL's minutes. valid_ranking: shl.se's flag, or Swehockey's 40%-of-team-time rule.
 CREATE TABLE IF NOT EXISTS goalie_stat (
   id bigserial PRIMARY KEY,
   league text NOT NULL DEFAULT 'shl',
@@ -52,9 +60,10 @@ CREATE TABLE IF NOT EXISTS goalie_stat (
   team_code text NOT NULL,
   gp int, gpi int, svs int, ga int, w int, t int, l int, so int,
   mip_seconds int,                         -- minutes played, in seconds
-  valid_ranking boolean NOT NULL DEFAULT false,  -- shl.se's flag: enough ice time to be ranked that season
+  valid_ranking boolean NOT NULL DEFAULT false,  -- enough ice time to be ranked that season
+  stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
   FOREIGN KEY (league, season) REFERENCES season(league, name),
-  UNIQUE NULLS NOT DISTINCT (league, season, player_uuid, player_name, team_code)
+  UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code)
 );
 -- Upgrade a database created before the league column existed (one-time, guarded). Keeps every existing row, as 'shl'.
 DO $$
@@ -77,6 +86,24 @@ BEGIN
     ALTER TABLE goalie_stat ADD UNIQUE NULLS NOT DISTINCT (league, season, player_uuid, player_name, team_code);
     DROP INDEX IF EXISTS player_stat_season;
     DROP INDEX IF EXISTS goalie_stat_season;
+  END IF;
+END $$;
+
+-- Upgrade a database created before playoffs and Swehockey were added (one-time, guarded). Existing rows become 'regular'.
+DO $$
+DECLARE c record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'player_stat' AND column_name = 'stage') THEN
+    FOR c IN SELECT conrelid::regclass AS tbl, conname FROM pg_constraint
+             WHERE contype = 'u' AND conrelid IN ('player_stat'::regclass, 'goalie_stat'::regclass) LOOP
+      EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tbl, c.conname);
+    END LOOP;
+    ALTER TABLE player_stat ADD COLUMN stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
+      ADD UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code);
+    ALTER TABLE goalie_stat ADD COLUMN stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
+      ADD UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code);
+    ALTER TABLE season ALTER COLUMN ssgt DROP NOT NULL, ADD COLUMN playoff_ssgt text, ADD COLUMN playoff_state text,
+      ADD COLUMN swe_regular int, ADD COLUMN swe_playoff int, ADD COLUMN champion_id text, ADD COLUMN champion_name text;
   END IF;
 END $$;
 

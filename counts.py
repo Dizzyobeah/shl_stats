@@ -1,4 +1,5 @@
 import base64
+import re
 
 
 def load_seasons(rows: list[dict]) -> dict[str, dict[str, str]]:
@@ -39,6 +40,53 @@ def titles(rows: list[dict]) -> dict[str, dict]:
     for t in out.values():
         t["titles"] = len(t["seasons"])
     return out
+
+
+def _series(games: list[dict]) -> tuple[str, str] | None:
+    """(winner, loser) of one series: most wins, then goal difference; None when level."""
+    wins: dict[str, int] = {}
+    diff: dict[str, int] = {}
+    for g in games:
+        for t, d in ((g["home"], g["hg"] - g["ag"]), (g["away"], g["ag"] - g["hg"])):
+            diff[t] = diff.get(t, 0) + d
+            wins[t] = wins.get(t, 0) + (d > 0)
+    a, b = sorted(wins, key=lambda t: (wins[t], diff[t]), reverse=True)
+    return None if (wins[a], diff[a]) == (wins[b], diff[b]) else (a, b)
+
+
+def final_winner(games: list[dict]) -> tuple[str, str] | None:
+    """(winner, loser) of a playoff's final: the last series between two teams that had not lost an earlier series, so a
+    bronze match played after the final (SHL 1975/76) is not taken for it. Works for shl.se's game list and Swehockey's
+    (keys date, home, away, hg, ag). None without games or when the final is level."""
+    series: dict[frozenset, list] = {}
+    for g in games:
+        if g["home"] and g["away"] and g["home"] != g["away"]:  # shl.se lists some seasons' games without names
+            series.setdefault(frozenset((g["home"], g["away"])), []).append(g)
+    lost: set[str] = set()
+    final = None
+    for pair, gs in sorted(series.items(), key=lambda kv: max(g["date"] for g in kv[1])):
+        result = _series(gs)
+        if not pair & lost:
+            final = result
+        if result:
+            lost.add(result[1])
+    return final
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[\s.\-]", "", name.casefold())
+
+
+def match_team(name: str, candidates: dict[str, str]) -> str | None:
+    """The key of the candidate {key: name} that a name from another source refers to: the candidate's name (or its part
+    before '/') must be contained in it, ignoring case and spaces; the longest match wins. 'Linköpings HC' -> 'Linköping',
+    'Luleå HF' -> 'Luleå/MSSK', 'HV 71' -> 'HV71', 'Skellefteå AIK' -> 'Skellefteå' rather than 'AIK'."""
+    n, best, length = _norm(name), None, 0
+    for key, cand in candidates.items():
+        for part in {_norm(cand), _norm(cand.split("/")[0])}:
+            if part and part in n and len(part) > length:
+                best, length = key, len(part)
+    return best
 
 
 def team_assets(conn) -> dict[str, dict]:

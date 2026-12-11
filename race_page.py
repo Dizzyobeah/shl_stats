@@ -7,7 +7,7 @@ import db
 from counts import load_seasons, race, team_assets
 from ui import conn, fit_iframe, league, ready
 
-TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL, 2013/14 → now"}
+TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL (Riksserien until 2016), 2011/12 → now"}
 
 
 @st.cache_data(ttl=3600)  # the importer container refreshes the database daily

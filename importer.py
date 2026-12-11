@@ -378,7 +378,7 @@ def refresh_summaries(conn) -> None:
                 try:
                     print(s["league"], s["name"], stage, table, save(conn, s["league"], s["name"], ssgt, state, stage), "rows", flush=True)
                 except requests.RequestException as e:
-                    print(s["league"], s["name"], stage, table, "skipped:", repr(e), flush=True)
+                    print(s["league"], s["name"], stage, table, "unavailable on the league site, trying Swehockey:", e.response.status_code if e.response is not None else e, flush=True)
                 time.sleep(0.5)
             fill_from_swehockey(conn, s["league"], s["name"], stage, series, codes[s["league"]])
 

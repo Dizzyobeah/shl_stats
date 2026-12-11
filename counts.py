@@ -70,9 +70,10 @@ def _aggregate(rows: list[dict], keys: tuple[str, ...]) -> dict[str, dict]:
     key = _player_key(rows)
     out: dict[str, dict] = {}
     for r in sorted(rows, key=lambda r: r["season"]):
-        p = out.setdefault(key(r), {"name": r["player_name"], "teams": [], **{k: 0 for k in keys}})
-        for k in keys:
-            p[k] += r[k] or 0
+        p = out.setdefault(key(r), {"name": r["player_name"], "teams": [], **{k: None for k in keys}})
+        for k in keys:  # None stays None when no season recorded the stat (SDHL has no hits or blocked shots)
+            if r[k] is not None:
+                p[k] = (p[k] or 0) + r[k]
         if r["team_code"] not in p["teams"]:
             p["teams"].append(r["team_code"])
     return out
@@ -107,8 +108,9 @@ def goalie_careers(rows: list[dict]) -> list[dict]:
     qualified = {key(r) for r in rows if r["valid_ranking"]}
     out = _aggregate(rows, GOALIE_KEYS)
     for k, p in out.items():
-        shots = p["svs"] + p["ga"]
-        p["svs_pct"] = 100 * p["svs"] / shots if shots else None
+        svs, ga = p["svs"] or 0, p["ga"] or 0  # SDHL zero-game goalies have NULL counts
+        shots = svs + ga
+        p["svs_pct"] = 100 * svs / shots if shots else None
         p["gaa"] = 3600 * p["ga"] / p["mip_seconds"] if p["mip_seconds"] else None
         p["qualified"] = k in qualified
     ranked = sorted(out.values(), key=lambda p: (not p["qualified"], -(p["svs_pct"] or 0), -p["gp"]))

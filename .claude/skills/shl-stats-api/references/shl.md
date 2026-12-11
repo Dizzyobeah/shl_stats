@@ -1,6 +1,6 @@
-# RESOURCES.md
+# SHL (shl.se) statistics reference
 
-Reference for the shl.se statistics pages this project reads: what each page is, the API behind it, and the filters it supports. Everything marked **verified** was tested against the live API (December 2026); **unverified** was read from the site's JavaScript only.
+Reference for the shl.se statistics pages this project reads (the SDHL equivalent is `sdhl.md`): what each page is, the API behind it, and the filters it supports. Everything marked **verified** was tested against the live API (December 2026); **unverified** was read from the site's JavaScript only.
 
 ## How the pages map to the API
 

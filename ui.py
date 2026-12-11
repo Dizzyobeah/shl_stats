@@ -4,15 +4,24 @@ import streamlit as st
 import db
 
 
+LEAGUES = {"SHL": "shl", "SDHL": "sdhl"}  # label shown in the sidebar -> league key in the database
+NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
+
+
 @st.cache_resource
 def conn():
     return db.connect()  # the importer container creates the schema
 
 
-def ready() -> bool:
-    """True once the importer has created the tables and stored at least one standing."""
+def league() -> str:
+    """The league chosen in the sidebar (app.py). Every page reads this, so the choice applies everywhere."""
+    return LEAGUES[st.session_state.get("league_label", "SHL")]
+
+
+def ready(league_key: str) -> bool:
+    """True once the importer has stored at least one standing for this league."""
     try:
-        return bool(conn().execute("SELECT EXISTS (SELECT 1 FROM standing) AS e").fetchone()["e"])
+        return bool(conn().execute("SELECT EXISTS (SELECT 1 FROM standing WHERE league = %s) AS e", (league_key,)).fetchone()["e"])
     except psycopg.errors.UndefinedTable:
         return False
 

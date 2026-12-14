@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from importer import ChampionFinder, Importer, StatGaps, brand_colour, refresh_due
-from models import LEAGUES, Game, GameRecord, PlayerProfile, Skater, SkaterGame
+from models import LEAGUES, Game, GameRecord, PlayerProfile, Skater, SkaterGame, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
 
 
@@ -370,3 +370,74 @@ def test_champion_of_a_closed_playoff_is_looked_up_once_even_when_none_is_found(
     imp2 = importer(store2)
     imp2.champions = finder
     imp2.update_champions()
+
+
+class TeamStore(LoadStore):
+    """LoadStore that knows which seasons have team totals stored."""
+
+    def __init__(self, seasons, stored=()):
+        super().__init__(seasons)
+        self.stored, self.saved = set(stored), []
+
+    def team_stats_loaded(self, league, season):
+        return (league, season) in self.stored
+
+    def replace_team_seasons(self, league, season, rows):
+        self.saved.append((league, season, [t.team_uuid for t in rows]))
+
+
+class TeamSite:
+    def __init__(self, fail=()):
+        self.league, self.calls, self.fail = LEAGUES["shl"], [], set(fail)
+
+    def team_seasons(self, season, ssgt, state):
+        self.calls.append(season)
+        if season in self.fail:
+            raise requests.HTTPError("500")
+        return [TeamSeason(season, "u1", gf=1)]
+
+
+def test_team_stats_of_a_closed_season_are_fetched_once_and_active_ones_every_time():
+    closed = {**CLOSED, "name": "2000/2001"}
+    active = {**CLOSED, "name": "2026/2027", "state": "active", "playoff_state": None, "playoff_ssgt": None}
+    store, site = TeamStore([closed, active], stored={("shl", "2000/2001")}), TeamSite()
+    importer(store, sites={"shl": site}).import_team_stats()
+    assert site.calls == ["2026/2027"] and store.saved == [("shl", "2026/2027", ["u1"])]
+
+
+def test_a_season_whose_team_tables_fail_is_skipped_and_tried_next_time():
+    store, site = TeamStore([{**CLOSED, "name": "1999/2000"}, CLOSED]), TeamSite(fail={"1999/2000"})
+    importer(store, sites={"shl": site}).import_team_stats()
+    assert store.saved == [("shl", "2000/2001", ["u1"])]
+
+
+class ClubStore(LoadStore):
+    """Rows without a club key: (season, team code) pairs, the uuids later seasons give each code, and each season's clubs."""
+
+    def __init__(self):
+        super().__init__([])
+        self.set = []
+
+    def rows_without_club(self, league):
+        return [("2011/2012", "AIK"), ("2011/2012", "Linköpings HC"), ("2011/2012", "Ormsta HC"), ("2011/2012", "Nowhere IK"),
+                ("2011/2012", "OIK")] if league == "sdhl" else []
+
+    def code_clubs(self, league):
+        return {"AIK": "f7c8-ebbfpOmDR"}
+
+    def league_teams(self, league, season=None):
+        return {"41c4-f497qK7AF": "Linköpings HC", "swe:Ormsta HC": "Ormsta HC", "f7c8-ebbfpOmDR": "AIK", "OIK": "Örebro"}
+
+    def club_keys(self):
+        return {"41c4-f497qK7AF": "41c4-f497qK7AF", "swe:Ormsta HC": "swe:Ormsta HC", "f7c8-ebbfpOmDR": "f7c8-ebbfpOmDR", "OIK": "OIK"}
+
+    def set_row_club(self, league, season, code, key):
+        self.set.append((league, season, code, key))
+
+
+def test_rows_without_a_club_uuid_get_the_code_seen_later_or_that_seasons_club_by_name():
+    store = ClubStore()
+    importer(store).fill_row_clubs()
+    assert store.set == [("sdhl", "2011/2012", "AIK", "f7c8-ebbfpOmDR"), ("sdhl", "2011/2012", "Linköpings HC", "41c4-f497qK7AF"),
+                         ("sdhl", "2011/2012", "Ormsta HC", "swe:Ormsta HC"), ("sdhl", "2011/2012", "OIK", "OIK")]
+    # 'Nowhere IK' matches no club: left as it is; 'OIK' is the team id of a club gone before the site had uuids (Örebro)

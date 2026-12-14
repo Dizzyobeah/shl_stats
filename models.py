@@ -120,6 +120,11 @@ def _team(x: dict) -> str:
     return (x["info"].get("team") or {}).get("code") or x["info"].get("teamCode") or "?"
 
 
+def _team_uuid(x: dict) -> str | None:
+    """The club's uuid, the id the standings and team pages use (SDHL's feed has it too)."""
+    return (x["info"].get("team") or {}).get("uuid")
+
+
 class _Stat:
     """Base of the row dataclasses stored per league and season: the column list and the INSERT come from the fields (a field
     with metadata skip=True is only passed around, not stored), so a new stat is one line. PREFIX names the key columns the
@@ -160,13 +165,14 @@ class Skater(_Stat):
     minus: int | None = None
     plus_minus: int | None = None
     toi_seconds: int | None = None
+    team_uuid: str | None = None  # the club's uuid (team pages); NULL for Swehockey rows
 
     @classmethod
     def from_api(cls, league: League, x: dict) -> Skater:
         i = x["info"]
         return cls(i["fullName"].strip(), _team(x), i.get("uuid"), x["GP"], x["TP"], x["G"], x["A"], x["PIM"], x["GWG"], x["PPG"], x["SOG"],
                    x["Hits"] if league.has_hits else None, x["BkS"] if league.has_hits else None,
-                   x["Plus"], x["Minus"], x["PlusMinus"], mmss_to_seconds(x.get("TOI_GP")))
+                   x["Plus"], x["Minus"], x["PlusMinus"], mmss_to_seconds(x.get("TOI_GP")), team_uuid=_team_uuid(x))
 
     @classmethod
     def from_swehockey(cls, x, team_code: str) -> Skater:
@@ -190,12 +196,13 @@ class Goalie(_Stat):
     so: int | None = None
     mip_seconds: int | None = None
     valid_ranking: bool = False
+    team_uuid: str | None = None
 
     @classmethod
     def from_api(cls, league: League, x: dict) -> Goalie:
         i = x["info"]
         return cls(i["fullName"].strip(), _team(x), i.get("uuid"), x["GP"], x["GPI"], x["SVS"], x["GA"], x["W"], x["T"], x["L"], x["SO"],
-                   mmss_to_seconds(x["MIP"]), bool(x.get("ValidRanking")))
+                   mmss_to_seconds(x["MIP"]), bool(x.get("ValidRanking")), team_uuid=_team_uuid(x))
 
     @classmethod
     def from_swehockey(cls, x, team_code: str) -> Goalie:
@@ -348,3 +355,41 @@ class GoalieGame(_GameLog):
         num = lambda v: float(v) if v not in (None, "") else None
         return cls(*cls._keys(player_uuid, row), row["GPI"], row["GS"], row["W"], row["T"], row["L"], row["SO"], row["GA"], row["SOGA"], row["SVS"],
                    num(row.get("GAA")), num(row.get("SVSPerc")))
+
+
+TEAM_COLUMNS = {"G": "gf", "SOG": "sog", "SEff": "se_pct", "SVS": "svs", "SOGA": "soga", "SVSPerc": "svs_pct", "PPG": "ppg", "PPOpp": "ppopp",
+                "PPPerc": "pp_pct", "FOW": "fow", "FO": "fo", "FOPerc": "fo_pct", "PPGA": "ppga", "PKOpp": "pkopp", "PKPerc": "pk_pct",
+                "GPG": "gpg", "GAPG": "gapg"}  # column of the site's team tables -> TeamSeason field
+TEAM_RATES = {"SEff", "SVSPerc", "PPPerc", "FOPerc", "PKPerc", "GPG", "GAPG"}  # percentages and per-game rates (sent as strings)
+
+
+@dataclass(frozen=True)
+class TeamSeason(_Stat):
+    """One club's team totals for one season: goals, shots, saves, power play, penalty kill, faceoffs and per-game figures, from the
+    league site's team tables (LeagueSite.team_seasons merges them by club). Closed seasons are stored once."""
+    TABLE: ClassVar[str] = "team_stat"
+    PREFIX: ClassVar[tuple[str, ...]] = ("league",)
+    season: str
+    team_uuid: str
+    gf: int | None = None
+    sog: int | None = None
+    se_pct: float | None = None
+    svs: int | None = None
+    soga: int | None = None
+    svs_pct: float | None = None
+    ppg: int | None = None
+    ppopp: int | None = None
+    pp_pct: float | None = None
+    fow: int | None = None
+    fo: int | None = None
+    fo_pct: float | None = None
+    ppga: int | None = None
+    pkopp: int | None = None
+    pk_pct: float | None = None
+    gpg: float | None = None
+    gapg: float | None = None
+
+    @classmethod
+    def from_row(cls, season: str, team_uuid: str, row: dict) -> TeamSeason:
+        """`row` is the club's columns of all team tables of the season, merged."""
+        return cls(season, team_uuid, **{f: (float if c in TEAM_RATES else int)(row[c]) for c, f in TEAM_COLUMNS.items() if row.get(c) is not None})

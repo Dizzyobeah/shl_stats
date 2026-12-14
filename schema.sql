@@ -152,6 +152,18 @@ CREATE TABLE IF NOT EXISTS game_log_done (
   PRIMARY KEY (league, season, player_uuid)
 );
 
+-- A club's team totals per season, from the league site's team page (closed seasons once; the season in progress daily).
+CREATE TABLE IF NOT EXISTS team_stat (
+  league text NOT NULL CHECK (league IN ('shl', 'sdhl')),
+  season text NOT NULL,
+  team_uuid text NOT NULL,
+  gf int, sog int, se_pct numeric, svs int, soga int, svs_pct numeric,
+  ppg int, ppopp int, pp_pct numeric, fow int, fo int, fo_pct numeric,
+  ppga int, pkopp int, pk_pct numeric, gpg numeric, gapg numeric,
+  PRIMARY KEY (league, season, team_uuid),
+  FOREIGN KEY (league, season) REFERENCES season(league, name)
+);
+
 -- What the importer has fetched completely for a closed season's stage ('stats' or 'games'; 'champion' on the playoffs).
 -- Closed seasons are final, so they are not fetched again on a restart; active seasons are refreshed daily.
 CREATE TABLE IF NOT EXISTS loaded (
@@ -161,22 +173,12 @@ CREATE TABLE IF NOT EXISTS loaded (
 );
 -- When the importer last ran its daily refresh (key 'last_refresh').
 CREATE TABLE IF NOT EXISTS import_state (key text PRIMARY KEY, at timestamptz NOT NULL);
--- Databases loaded before these tables existed: a closed season's stage that already has rows counts as loaded. Runs on every start
--- (cheap), so it also catches anything the importer loaded in between.
-INSERT INTO loaded (league, season, stage, step)
-SELECT x.league, x.season, x.stage, 'stats' FROM
-  (SELECT league, season, stage FROM player_stat UNION SELECT league, season, stage FROM goalie_stat) x
-  JOIN season s ON s.league = x.league AND s.name = x.season
-  WHERE s.state = 'closed' AND (x.stage = 'regular' OR COALESCE(s.playoff_state, s.state) = 'closed')
-ON CONFLICT DO NOTHING;
-INSERT INTO loaded (league, season, stage, step)
-SELECT DISTINCT g.league, g.season, g.stage, 'games' FROM game g
-  JOIN season s ON s.league = g.league AND s.name = g.season
-  WHERE s.state = 'closed' AND (g.stage = 'regular' OR COALESCE(s.playoff_state, s.state) = 'closed')
-ON CONFLICT DO NOTHING;
-INSERT INTO loaded (league, season, stage, step)
-SELECT league, name, 'playoffs', 'champion' FROM season WHERE champion_id IS NOT NULL
-ON CONFLICT DO NOTHING;
+-- Applied migrations (db.migrate): migrations/NNNN_name.sql run once each, after this file. Schema changes that must not repeat on
+-- every start, or that require stored data to be fetched again, go there instead of here.
+CREATE TABLE IF NOT EXISTS schema_migration (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
 
 CREATE INDEX IF NOT EXISTS player_stat_league_season ON player_stat (league, season);
 CREATE INDEX IF NOT EXISTS goalie_stat_league_season ON goalie_stat (league, season);

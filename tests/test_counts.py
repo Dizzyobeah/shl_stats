@@ -1,6 +1,6 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from counts import GoalieBook, Race, SkaterBook, TeamAsset, TeamMatcher, Title
+from counts import GoalieBook, Race, SkaterBook, TeamAsset, TeamMatcher, Title, SearchIndex
 
 
 def rows(*seasons):  # (season, [(team, name, rank), ...], state)
@@ -104,3 +104,24 @@ def test_careers_carry_the_player_uuid_unless_the_key_is_a_name():
     rows = [{**Z, "season": "2010/2011", "player_uuid": "u1", "player_name": "Ann", "team_code": "AAA", "gp": 1, "tp": 1},
             {**Z, "season": "2010/2011", "player_uuid": None, "player_name": "Bob", "team_code": "AAA", "gp": 1, "tp": 0}]
     assert {c.name: c.uuid for c in SkaterBook(rows).careers()} == {"Ann": "u1", "Bob": None}
+
+
+def test_search_finds_players_teams_and_seasons_ignoring_case_and_accents():
+    index = SearchIndex(
+        players=[("shl", "u1", "Per-Åge Skröder"), ("shl", "u2", "Oscar Lindberg"), ("shl", None, "Old Timer")],
+        teams=[("shl", "SAIK", "Skellefteå"), ("sdhl", "4b32-ebbfwH5fA", "SDE HF")],
+        seasons=[("shl", "2019/2020"), ("shl", "2018/2019"), ("sdhl", "2019/2020")])
+    hits = index.find("skroder")
+    assert [(h.kind, h.label, h.url) for h in hits] == [("player", "Per-Åge Skröder (SHL)", "/player?league=shl&id=u1")]
+    assert [h.label for h in index.find("oscar lind")] == ["Oscar Lindberg (SHL)"]
+    assert [h.label for h in index.find("sde")] == ["SDE HF (SDHL)"]  # the league tells same-named clubs apart
+    assert index.find("oscar lund") == []
+    assert [(h.kind, h.url) for h in index.find("skell")] == [("team", "/team?league=shl&id=SAIK")]
+    assert [h.url for h in index.find("sde")] == ["/team?league=sdhl&id=4b32-ebbfwH5fA"]
+    assert [h.url for h in index.find("2019")] == ["/season?league=shl&name=2019%2F2020", "/season?league=shl&name=2018%2F2019", "/season?league=sdhl&name=2019%2F2020"]
+    assert index.find("   ") == []
+
+
+def test_search_offers_at_most_a_few_hits_per_kind():
+    index = SearchIndex(players=[("shl", f"u{i}", f"Ann {i}") for i in range(40)], teams=[], seasons=[])
+    assert len(index.find("ann")) == SearchIndex.PER_KIND

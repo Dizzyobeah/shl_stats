@@ -1,9 +1,11 @@
 import sys, pathlib
+
+import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
-from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, Theme, TitleChart
+from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, search_html, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
 
 
 def test_theme_css_exposes_every_token_as_a_variable():
@@ -127,3 +129,50 @@ def test_skater_view_and_its_game_log_kind():
     assert list(view.career("regular").columns)[:2] == ["LAG", "GP"]
     assert view.career("playoffs").empty
     assert view.seasons_list() == ["2024/2025", "2023/2024"]
+
+
+TEAM_STAT = {"season": "2025/2026", "team_uuid": "u", "gf": 77, "sog": 704, "se_pct": 10.94, "svs": 419, "soga": 480, "svs_pct": 87.29,
+             "pp_pct": 27.85, "pk_pct": 81.16, "gpg": 3.5, "gapg": 2.77}
+STANDING = {"season": "2025/2026", "team_id": "SAIK", "team_name": "Skellefteå", "rank": 3, "gp": 22, "w": 13, "otw": 2, "l": 5, "otl": 2,
+            "gf": 77, "ga": 61, "pts": 42}
+
+
+def test_team_stats_merge_the_team_totals_with_the_standing_of_each_season():
+    view = TeamView("shl", "SAIK", "u", [TEAM_STAT], [STANDING, {**STANDING, "season": "1990/1991", "rank": 7, "pts": 30}], [], {})
+    df = view.stats_frame()
+    assert list(df.columns)[:5] == ["Season", "Rank", "GP", "W", "L"]
+    assert list(df["Season"]) == ["2025/2026", "1990/1991"]  # newest first
+    first = df.iloc[0]
+    assert (first["Rank"], first["Pts"], first["PP%"], first["SOG"], first["GPG"]) == (3, 42, 27.85, 704, 3.5)
+    assert pd.isna(df.iloc[1]["SOG"]) and df.iloc[1]["Rank"] == 7  # no team page for 1990/91: the standing still shows
+
+
+def test_team_view_lists_the_seasons_it_won_newest_first():
+    assert TeamView("shl", "SAIK", "u", [], [], ["2025/2026", "2011/2012"], {}).titles() == ["2025/2026", "2011/2012"]
+    assert TeamView("shl", "SAIK", "u", [], [], [], {}).titles() == []
+
+
+def test_team_roster_links_each_player_and_splits_skaters_from_goalies():
+    skater = {"player_uuid": "u1", "player_name": "Ann", "gp": 10, "g": 2, "a": 3, "tp": 5, "plus_minus": 1, "pim": 4, "team_code": "SKE"}
+    goalie = {"player_uuid": None, "player_name": "Gus", "gp": 3, "gpi": 3, "svs": 70, "ga": 10, "mip_seconds": 3600, "w": 1, "l": 2, "so": 0, "t": 0,
+              "team_code": "SKE"}
+    page = TeamView("shl", "SAIK", "u", [], [], [], {"2025/2026": ([skater], [goalie])}).roster_html("2025/2026", THEME)
+    assert '<a href="/player?league=shl&amp;id=u1">Ann</a>' in page and "Gus" in page and ">Gus<" in page and "Gus</a>" not in page
+    assert page.index("Ann") < page.index("Gus") and "SVS%" in page and "TP" in page
+
+
+def test_season_standings_link_each_team_to_its_page_and_name_the_champion():
+    view = SeasonView("shl", "2025/2026", [STANDING], ("SAIK", "Skellefteå"))
+    page = view.standings_html(THEME)
+    assert '<a href="/team?league=shl&amp;id=SAIK">Skellefteå</a>' in page and "<th" in page
+    assert view.champion_line() == "SM champions: Skellefteå"
+    assert SeasonView("shl", "2019/2020", [STANDING], None).champion_line() == "No SM champion (no playoffs, or the final was not decided)"
+
+
+def test_search_results_are_grouped_by_kind_and_each_links_to_its_page():
+    from counts import Hit
+    page = search_html([Hit("player", "Ann", "/player?league=shl&id=u1"), Hit("team", "Skellefteå", "/team?league=shl&id=SAIK"),
+                        Hit("season", "2019/2020", "/season?league=shl&name=2019%2F2020")], THEME)
+    assert page.index("Players") < page.index("Teams") < page.index("Seasons")
+    assert '<a href="/player?league=shl&amp;id=u1">Ann</a>' in page and '<a href="/team?league=shl&amp;id=SAIK">Skellefteå</a>' in page
+    assert search_html([], THEME) == ""

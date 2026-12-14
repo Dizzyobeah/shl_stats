@@ -4,7 +4,7 @@ import re
 
 import requests
 
-from models import Game, GameRecord, Goalie, GoalieGame, League, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing
+from models import Game, GameRecord, Goalie, GoalieGame, League, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 HEADERS = {"User-Agent": "hockey-stats/0.1"}
 STANDINGS_PAGE = "https://www.shl.se/game-stats/standings/standings"
@@ -73,6 +73,17 @@ class LeagueSite:
         module = self._games_module(ssgt)
         rows = {r["info"]["gameId"]: r for r in module["stats"]}
         return [GameRecord.from_site(g, rows[g["id"]]) for g in module["games"].values() if g.get("played") and g["id"] in rows]
+
+    TEAM_TABLES = ("teams_result", "teams_shotsForward", "teams_shotsAgainst", "teams_powerplay", "teams_penaltyKilling", "teams_faceoff")
+
+    def team_seasons(self, season: str, ssgt: str, state: str) -> list[TeamSeason]:
+        """Every club's team totals of a season: the site's team tables, merged by club uuid (both leagues serve all six).
+        Not the team page's endpoints: those ignore the season and always answer for the current one."""
+        merged: dict[str, dict] = {}
+        for table in self.TEAM_TABLES:
+            for x in self.summary(table, ssgt, state):
+                merged.setdefault(x["info"]["uuid"], {}).update({k: v for k, v in x.items() if k != "info"})
+        return [TeamSeason.from_row(season, uuid, row) for uuid, row in merged.items()]
 
     def profile(self, uuid: str) -> PlayerProfile | None:
         """A player's bio and portrait; None for a player the site has no page for."""

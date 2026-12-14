@@ -56,14 +56,28 @@ def test_title_chart_unknown_team_gets_grey_and_names_are_escaped():
     assert "background:#888" in html and "A&amp;B" in html
 
 
-def test_leader_table_adds_portrait_and_profile_link_when_given_a_league():
+def test_leader_table_has_a_portrait_column_and_no_profile_column():
+    ann = SkaterCareer("Ann", ["AAA"], gp=1, tp=1, uuid="u1", rank=1)
+    df = SkaterTable([ann], league="shl", photos={"u1": "http://p/1.png"}).frame()
+    assert list(df.columns)[:3] == ["Rank", "Foto", "Spelare"] and "Profil" not in df.columns and df.loc[0, "Spelare"] == "Ann"
+    assert df.loc[0, "Foto"] == "http://p/1.png"
+    assert "Foto" not in SkaterTable([ann]).frame().columns
+
+
+def test_leader_html_links_each_name_to_its_player_page_in_the_same_window():
     ann = SkaterCareer("Ann", ["AAA"], gp=1, tp=1, uuid="u1", rank=1)
     bob = SkaterCareer("Bob", ["AAA"], gp=1, tp=0, uuid=None, rank=2)
-    df = SkaterTable([ann, bob], league="shl", photos={"u1": "http://p/1.png"}).frame()
-    assert list(df.columns)[:4] == ["Rank", "Foto", "Spelare", "Profil"]
-    assert df.loc[0, "Foto"] == "http://p/1.png" and df.loc[0, "Profil"] == "/player?league=shl&id=u1"
-    assert df.loc[1, "Foto"] == "" and df.loc[1, "Profil"] == ""  # blank, not "None"
-    assert "Foto" not in SkaterTable([ann]).frame().columns
+    page = SkaterTable([ann, bob], league="shl", photos={"u1": "http://p/1.png"}).html(THEME)
+    assert '<a href="/player?league=shl&amp;id=u1">Ann</a>' in page and "_top" not in page  # st.html is not iframed: same window
+    assert ">Bob<" in page and "<a href=\"/player?league=shl&amp;id=None" not in page  # no id, so no link
+    assert '<img src="http://p/1.png"' in page and "Profil" not in page and "Öppna" not in page
+
+
+def test_leader_html_escapes_names_and_sorts_numbers_by_value():
+    odd = SkaterCareer("A<b>&", ["AAA"], gp=10, tp=2, uuid="u9", rank=1)
+    page = SkaterTable([odd], league="shl").html(THEME)
+    assert "A&lt;b&gt;&amp;" in page and "A<b>" not in page
+    assert 'data-v="10"' in page and "addEventListener" in page
 
 
 SEASON_ROW = {"season": "2024/2025", "stage": "playoffs", "team_code": "SAIK", "gp": 5, "g": 1, "a": 2, "tp": 3, "pim": 0, "plus_minus": 1, "sog": 9, "toi_seconds": 1200,
@@ -93,6 +107,7 @@ def test_team_games_show_opponent_venue_and_result_from_the_teams_side():
     assert list(df.columns) == ["Datum", "H/B", "Motstånd", "Resultat", "Utfall", "Arena", "Publik"]
 
 
+THEME = THEMES["light"]
 PLAYER = {"full_name": "Tobias Normann", "position": "GK", "birth_date": "2001-08-03", "nationality": "NO", "height_cm": 184, "weight_kg": 85}
 
 

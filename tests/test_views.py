@@ -5,7 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
-from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, club_page_url, search_html, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
+from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, club_page_url, rate, search_html, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
 
 
 def test_theme_css_exposes_every_token_as_a_variable():
@@ -19,14 +19,14 @@ def test_skater_table_columns_and_rounding():
                        toi=1138, tppg=50, rank=1)
     df = SkaterTable([ann]).frame()
     assert list(df.columns)[:4] == ["Rank", "Spelare", "LAG", "GP"] and df.loc[0, "LAG"] == "AAA, BBB"
-    assert df.loc[0, "TOI/GP"] == "18:58" and df.loc[0, "TPPG ×100"] == 50 and df.loc[0, "Hits"] is None or df["Hits"].isna().all()
+    assert df.loc[0, "TOI/GP"] == "18:58" and df.loc[0, "TPPG"] == 0.5 and df.loc[0, "Hits"] is None or df["Hits"].isna().all()
 
 
 def test_goalie_table_rounds_and_formats_minutes():
     g = GoalieCareer("Gus", ["X"], gp=3, gpi=3, svs=70, ga=10, w=1, t=0, l=2, so=0, mip_seconds=3661, svs_pct=8751, gaa=123, qualified=True, rank=1)
     df = GoalieTable([g, GoalieCareer("Hal", ["Y"], mip_seconds=None)]).frame()
-    assert (df.loc[0, "SVS% ×100"], df.loc[0, "GAA ×100"], df.loc[0, "MIP"]) == (8751, 123, "61:01") and df.loc[1, "MIP"] == ""
-    assert pd.isna(df.loc[1, "SVS% ×100"])
+    assert (df.loc[0, "SVS%"], df.loc[0, "GAA"], df.loc[0, "MIP"]) == (87.51, 1.23, "61:01") and df.loc[1, "MIP"] == ""
+    assert pd.isna(df.loc[1, "SVS%"])
 
 
 def test_empty_tables_are_empty_frames():
@@ -90,7 +90,7 @@ def test_season_lines_name_the_stage_and_format_time():
     df = SkaterSeasons([SEASON_ROW]).frame()
     assert list(df.loc[0, ["Säsong", "Serie", "Lag", "GP", "TP", "TOI/GP"]]) == ["2024/2025", "Playoff", "SAIK", 5, 3, "20:00"]
     g = GoalieSeasons([SEASON_ROW]).frame()
-    assert (g.loc[0, "SVS% ×100"], g.loc[0, "MIP"]) == (9000, "50:00")
+    assert (g.loc[0, "SVS%"], g.loc[0, "MIP"]) == (90.0, "50:00")
 
 
 def test_game_log_lines_show_the_match_and_time_on_ice():
@@ -99,7 +99,7 @@ def test_game_log_lines_show_the_match_and_time_on_ice():
     df = SkaterGames([row]).frame()
     assert list(df.loc[0, ["Datum", "Match", "G", "TOI"]]) == ["2026-12-05", "Skellefteå - Frölunda", 1, "23:28"]
     goalie = {**row, "gs": 1, "ga": 3, "soga": 32, "svs": 29, "gaa": 310, "svs_pct": 9063, "gpi": 1, "w": 0, "l": 1, "so": 0}
-    assert list(GoalieGames([goalie]).frame().loc[0, ["SOGA", "SVS% ×100"]]) == [32, 9063]
+    assert list(GoalieGames([goalie]).frame().loc[0, ["SOGA", "SVS%"]]) == [32, 90.63]
 
 
 def test_team_games_show_opponent_venue_and_result_from_the_teams_side():
@@ -118,7 +118,7 @@ def test_player_with_goalie_rows_is_a_goalie_even_if_the_skater_table_lists_him_
     goalie = {**SEASON_ROW, "stage": "regular", "player_name": "T", "player_uuid": "u", "season": "2025/2026"}
     view = PlayerView(PLAYER, [skater], [goalie])
     assert view.goalie and view.log_kind is GoalieGame
-    assert "SVS% ×100" in view.seasons().columns and "TOI/GP" not in view.seasons().columns
+    assert "SVS%" in view.seasons().columns and "TOI/GP" not in view.seasons().columns
     assert view.bio() == "GK · född 2001-08-03 · NO · 184 cm · 85 kg"
 
 
@@ -143,7 +143,7 @@ def test_team_stats_merge_the_team_totals_with_the_standing_of_each_season():
     assert list(df.columns)[:5] == ["Season", "Rank", "GP", "W", "L"]
     assert list(df["Season"]) == ["2025/2026", "1990/1991"]  # newest first
     first = df.iloc[0]
-    assert (first["Rank"], first["Pts"], first["PP% ×100"], first["SOG"], first["GPG ×100"]) == (3, 42, 2785, 704, 350)
+    assert (first["Rank"], first["Pts"], first["PP%"], first["SOG"], first["GPG"]) == (3, 42, 27.85, 704, 3.5)
     assert pd.isna(df.iloc[1]["SOG"]) and df.iloc[1]["Rank"] == 7  # no team page for 1990/91: the standing still shows
 
 
@@ -158,7 +158,7 @@ def test_team_roster_links_each_player_and_splits_skaters_from_goalies():
               "team_code": "SKE"}
     page = TeamView("shl", "SAIK", "u", [], [], [], {"2025/2026": ([skater], [goalie])}).roster_html("2025/2026", THEME)
     assert '<a href="/player?league=shl&amp;id=u1">Ann</a>' in page and "Gus" in page and ">Gus<" in page and "Gus</a>" not in page
-    assert page.index("Ann") < page.index("Gus") and "SVS% ×100" in page and "TP" in page
+    assert page.index("Ann") < page.index("Gus") and "SVS%" in page and "TP" in page
 
 
 def test_season_standings_link_each_team_to_its_page_and_name_the_champion():
@@ -199,7 +199,7 @@ def test_whole_number_columns_stay_whole_even_with_empty_rows():
     df = pd.DataFrame({"Rank": [1, None, 3], "GP": [10, 2, None], "SVS%": [9150, None, 8800]})
     out = whole(df)
     assert str(out["Rank"].dtype) == "Int64" and str(out["GP"].dtype) == "Int64"
-    assert list(out.columns)[2] == "SVS% ×100" and str(out["SVS% ×100"].dtype) == "Int64"  # a rate: whole hundredths, labelled
+    assert list(out.columns)[2] == "SVS%" and str(out["SVS%"].dtype) == "float64"  # only counts are forced whole; rates pass through
 
 
 def test_leader_and_team_tables_show_rank_and_counts_without_decimals():
@@ -212,12 +212,12 @@ def test_leader_and_team_tables_show_rank_and_counts_without_decimals():
     assert str(df["Rank"].dtype) == "Int64" and str(df["GP"].dtype) == "Int64"
 
 
-def test_no_float_anywhere_in_a_table_even_when_a_rate_is_missing():
-    assert str(whole(pd.DataFrame({"GAA": [310, None]}))["GAA ×100"].dtype) == "Int64"
+def test_rates_are_stored_hundredths_and_show_as_decimals():
+    assert rate(9153) == 91.53 and rate(310) == 3.1 and rate(None) is None
 
 
 
 def test_career_rates_are_whole_hundredths_all_the_way_to_the_table():
     g = GoalieCareer("Gus", ["X"], gp=3, gpi=3, svs=70, ga=10, mip_seconds=3661, svs_pct=8751, gaa=123, qualified=True, rank=1)
     frame = GoalieTable([g]).frame()
-    assert str(frame["SVS% ×100"].dtype) == "Int64" and frame.loc[0, "SVS% ×100"] == 8751 and frame.loc[0, "GAA ×100"] == 123
+    assert frame.loc[0, "SVS%"] == 87.51 and frame.loc[0, "GAA"] == 1.23

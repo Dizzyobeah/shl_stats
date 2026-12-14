@@ -58,16 +58,14 @@ WHOLE = {"Rank", "GP", "G", "A", "TP", "PIM", "GWG", "PPG", "SHG", "SOG", "Hits"
          "L", "SO", "OTW", "OTL", "GF", "Pts", "Publik"}
 
 
-# Rates are whole hundredths (SVS% 87.51 is 8751). Their headers say so, so nobody reads 8751 as a percentage.
-RATES = ("SVS%", "GAA", "TPPG", "PP%", "PK%", "GPG", "GAPG")
-RATE_HEADER = {r: f"{r} ×100" for r in RATES}
+def rate(v: int | None) -> float | None:
+    """A stored rate (whole hundredths, see models.hundredths) as the decimal the tables show: 9153 -> 91.53."""
+    return None if v is None else round(v / 100, 2)
 
 
 def whole(df: pd.DataFrame) -> pd.DataFrame:
-    """Counts and rates as nullable whole numbers (Int64): an empty cell stays empty, a count never shows as '1.0', and a rate's
-    header carries '×100' (8751 under 'SVS% ×100' is 87.51%). Nothing in a table is a float."""
-    df = df.rename(columns={c: RATE_HEADER[c] for c in df.columns if c in RATE_HEADER})
-    cols = [c for c in df.columns if c in WHOLE or c in RATE_HEADER.values()]
+    """Counts as nullable whole numbers (Int64): an empty cell stays empty and a count never shows as '1.0'."""
+    cols = [c for c in df.columns if c in WHOLE]
     return df.astype({c: "Int64" for c in cols}) if cols else df
 
 
@@ -159,13 +157,13 @@ class SkaterTable(CareerTable):
     COLUMNS = (("Rank", _attr("rank")), ("Spelare", _attr("name")), ("LAG", lambda c: ", ".join(c.teams)),
                ("GP", _attr("gp")), ("TP", _attr("tp")), ("G", _attr("g")), ("A", _attr("a")), ("PIM", _attr("pim")), ("GWG", _attr("gwg")),
                ("PPG", _attr("ppg")), ("SOG", _attr("sog")), ("Hits", _attr("hits")), ("BKS", _attr("bks")), ("+", _attr("plus")),
-               ("-", _attr("minus")), ("+/-", _attr("plus_minus")), ("TOI/GP", lambda c: _mmss(c.toi)), ("TPPG", lambda c: c.tppg))
+               ("-", _attr("minus")), ("+/-", _attr("plus_minus")), ("TOI/GP", lambda c: _mmss(c.toi)), ("TPPG", lambda c: rate(c.tppg)))
 
 
 class GoalieTable(CareerTable):
     COLUMNS = (("Rank", _attr("rank")), ("Spelare", _attr("name")), ("LAG", lambda c: ", ".join(c.teams)), ("GP", _attr("gp")),
-               ("GPI", _attr("gpi")), ("SVS", _attr("svs")), ("SVS%", lambda c: c.svs_pct), ("GA", _attr("ga")),
-               ("GAA", lambda c: c.gaa), ("W", _attr("w")), ("T", _attr("t")), ("L", _attr("l")), ("SO", _attr("so")),
+               ("GPI", _attr("gpi")), ("SVS", _attr("svs")), ("SVS%", lambda c: rate(c.svs_pct)), ("GA", _attr("ga")),
+               ("GAA", lambda c: rate(c.gaa)), ("W", _attr("w")), ("T", _attr("t")), ("L", _attr("l")), ("SO", _attr("so")),
                ("MIP", lambda c: _mmss(c.mip_seconds)))
 
 
@@ -182,7 +180,7 @@ class RowTable:
 
 
 _toi = lambda r: _mmss(r.get("toi_seconds"))
-_pct = lambda r: round(10000 * r["svs"] / (r["svs"] + r["ga"])) if (r.get("svs") or 0) + (r.get("ga") or 0) else None
+_pct = lambda r: rate(round(10000 * r["svs"] / (r["svs"] + r["ga"]))) if (r.get("svs") or 0) + (r.get("ga") or 0) else None
 _season_head = (("Säsong", "season"), ("Serie", lambda r: STAGE[r["stage"]]), ("Lag", "team_code"), ("GP", "gp"))
 
 
@@ -205,7 +203,7 @@ class SkaterGames(RowTable):
 
 
 class GoalieGames(RowTable):
-    COLUMNS = _game_head + (("GS", "gs"), ("W", "w"), ("L", "l"), ("GA", "ga"), ("SOGA", "soga"), ("SVS", "svs"), ("SVS%", lambda r: r.get("svs_pct")), ("SO", "so"))
+    COLUMNS = _game_head + (("GS", "gs"), ("W", "w"), ("L", "l"), ("GA", "ga"), ("SOGA", "soga"), ("SVS", "svs"), ("SVS%", lambda r: rate(r.get("svs_pct"))), ("SO", "so"))
 
 
 class TeamGames:
@@ -388,8 +386,8 @@ class TeamView:
         for season in sorted(set(standing) | set(stats), reverse=True):
             st, ts = standing.get(season, {}), stats.get(season, {})
             rows.append({"Season": season, "Rank": st.get("rank"), "GP": st.get("gp"), "W": st.get("w"), "L": st.get("l"), "Pts": st.get("pts"),
-                         "GF": st.get("gf"), "GA": st.get("ga"), "PP%": ts.get("pp_pct"), "PK%": ts.get("pk_pct"), "SOG": ts.get("sog"),
-                         "SVS%": ts.get("svs_pct"), "GPG": ts.get("gpg"), "GAPG": ts.get("gapg")})
+                         "GF": st.get("gf"), "GA": st.get("ga"), "PP%": rate(ts.get("pp_pct")), "PK%": rate(ts.get("pk_pct")), "SOG": ts.get("sog"),
+                         "SVS%": rate(ts.get("svs_pct")), "GPG": rate(ts.get("gpg")), "GAPG": rate(ts.get("gapg"))})
         return whole(pd.DataFrame(rows, columns=["Season", "Rank", "GP", "W", "L", "Pts", "GF", "GA", "PP%", "PK%", "SOG", "SVS%", "GPG", "GAPG"]))
 
     def titles(self) -> list[str]:
@@ -415,7 +413,7 @@ class TeamView:
 
 
 def _gaa(r: dict) -> int | None:
-    return round(100 * 3600 * r["ga"] / r["mip_seconds"]) if r.get("mip_seconds") and r.get("ga") is not None else None
+    return rate(round(100 * 3600 * r["ga"] / r["mip_seconds"])) if r.get("mip_seconds") and r.get("ga") is not None else None
 
 
 class SeasonView:

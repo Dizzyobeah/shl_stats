@@ -27,9 +27,13 @@ class Theme:
     on_ink: str
     accent: str
 
+    def variables(self) -> str:
+        """The tokens as CSS custom properties (declarations only, to put on any selector)."""
+        return "".join(f"--{k.replace('_', '-')}:{v};" for k, v in asdict(self).items())
+
     def css(self) -> str:
         """:root custom properties plus the shared font stack."""
-        return ":root{" + "".join(f"--{k.replace('_', '-')}:{v};" for k, v in asdict(self).items()) + "}body{font-family:" + FONT + "}"
+        return ":root{" + self.variables() + "}body{font-family:" + FONT + "}"
 
     @staticmethod
     def named(name: str | None) -> Theme:
@@ -50,6 +54,22 @@ def _round(v: float | None) -> float | None:
     return round(v, 2) if v is not None else None
 
 
+SORT_SCRIPT = """
+document.querySelectorAll('.lt th.s').forEach(th => th.addEventListener('click', () => {
+  const i = th.cellIndex, tb = th.closest('table').tBodies[0];
+  const asc = th.dataset.asc === '0';  // the first click sorts descending (the best first), then the direction alternates
+  th.dataset.asc = asc ? '1' : '0';
+  const rows = [...tb.rows].sort((a, b) => {
+    const x = a.cells[i].dataset.v ?? '', y = b.cells[i].dataset.v ?? '';
+    const nx = parseFloat(x), ny = parseFloat(y);
+    const c = !isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y, 'sv');
+    return asc ? c : -c;
+  });
+  tb.append(...rows);
+}));
+"""
+
+
 class CareerTable:
     """A leaders table: COLUMNS is [(header, getter)]; the frame is one column per entry."""
     COLUMNS: tuple = ()
@@ -59,10 +79,40 @@ class CareerTable:
 
     def frame(self) -> pd.DataFrame:
         df = pd.DataFrame({head: [get(c) for c in self.careers] for head, get in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
-        if self.league:  # a portrait and a link to the player's page, for players that have an id
+        if self.league:  # a portrait for each player that has one
             df.insert(1, "Foto", [self.photos.get(c.uuid, "") for c in self.careers])
-            df.insert(3, "Profil", [player_link(self.league, c.uuid) if c.uuid else "" for c in self.careers])
         return df
+
+    def html(self, theme: Theme) -> str:
+        """The table as HTML for st.html (not iframed, so styles are scoped to .lt and the script runs with unsafe_allow_javascript):
+        click a header to sort. With a league, each name links to the player's page, in the same window."""
+        df = self.frame()
+        head = "".join(f'<th class="s">{html.escape(str(h))}</th>' for h in df.columns)
+        body = []
+        for career, row in zip(self.careers, df.itertuples(index=False)):
+            cells = []
+            for col, v in zip(df.columns, row):
+                text = "" if v is None or (isinstance(v, float) and v != v) else str(v)
+                if col == "Foto":
+                    cells.append(f'<td><img src="{html.escape(text)}"></td>' if text else "<td></td>")
+                    continue
+                name = html.escape(text)
+                if col == "Spelare" and self.league and career.uuid:
+                    name = f'<a href="{html.escape(player_link(self.league, career.uuid))}">{name}</a>'
+                cls = ' class="n"' if isinstance(v, (int, float)) and not isinstance(v, bool) else ""
+                cells.append(f'<td{cls} data-v="{html.escape(text)}">{name}</td>')
+            body.append("<tr>" + "".join(cells) + "</tr>")
+        return f"""<style>
+.lt{{{theme.variables()}font-family:{FONT};color:var(--fg);font-size:14px;max-height:70vh;overflow:auto}}
+.lt table{{border-collapse:collapse;width:100%}}
+.lt th,.lt td{{padding:6px 8px;border-bottom:1px solid var(--hair);text-align:left;white-space:nowrap}}
+.lt th{{position:sticky;top:0;background:var(--surface);color:var(--mute);font-weight:500;cursor:pointer;user-select:none}}
+.lt td.n{{text-align:right}}
+.lt td img{{width:36px;height:36px;object-fit:cover;border-radius:50%;display:block}}
+.lt a{{color:var(--accent);text-decoration:none}} .lt a:hover{{text-decoration:underline}}
+</style>
+<div class="lt"><table><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>
+<script>{SORT_SCRIPT}</script>"""
 
 
 def player_link(league: str, uuid: str) -> str:

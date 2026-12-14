@@ -26,10 +26,9 @@ class LeaderPage:
             st.stop()
         season = ui.store().active_season(league) if self.spec.current else None
         st.caption(self.spec.caption(league, stage, season))
-        df = self.spec.table(self.careers(league, season, stage), league, ui.store().photos(league)).frame()
-        if df.empty:
+        careers = self.careers(league, season, stage)[:500]
+        if not careers:
             st.info("No games recorded yet.")
             return
-        st.dataframe(df.head(500), hide_index=True, width="stretch", height=700, column_config={
-            "Spelare": st.column_config.TextColumn(width="medium"), "Foto": st.column_config.ImageColumn(width="small"),
-            "Profil": st.column_config.LinkColumn(display_text="Öppna", width="small")})
+        # st.html, not an iframe: the name links must open in this window, and an iframe's sandbox blocks that.
+        st.html(self.spec.table(careers, league, ui.store().photos(league)).html(ui.theme()), unsafe_allow_javascript=True)

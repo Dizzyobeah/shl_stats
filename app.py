@@ -14,4 +14,6 @@ st.navigation([
     st.Page("top_players_current.py", title="Top players (current season)", icon="🥅"),
     st.Page("top_goalies.py", title="Top goalies", icon="🧤"),
     st.Page("top_goalies_current.py", title="Top goalies (current season)", icon="🧤"),
+    st.Page("team_games_page.py", title="Team games", icon="📅"),
+    st.Page("player_page.py", title="Player", url_path="player", visibility="hidden"),
 ]).run()

@@ -1,13 +1,13 @@
 import os
 import pathlib
 
-from dataclasses import asdict
+from dataclasses import asdict, fields
 
 import psycopg
 from psycopg.rows import dict_row
 
 from counts import TeamAsset
-from models import Goalie, SeasonIds, Skater, Standing
+from models import GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing
 
 
 def connect() -> psycopg.Connection:
@@ -112,8 +112,9 @@ class Store:
     def save_standings(self, league: str, season: str, rows: list[Standing]) -> None:
         with self.conn.transaction():
             for r in rows:
-                self.conn.execute("INSERT INTO team (team_id, logo_url) VALUES (%s, %s) ON CONFLICT (team_id) DO UPDATE SET logo_url = COALESCE(EXCLUDED.logo_url, team.logo_url)",
-                                  (r.team_id, r.logo))
+                self.conn.execute("""INSERT INTO team (team_id, logo_url, team_uuid) VALUES (%s, %s, %s) ON CONFLICT (team_id) DO UPDATE SET
+                                     logo_url = COALESCE(EXCLUDED.logo_url, team.logo_url), team_uuid = COALESCE(EXCLUDED.team_uuid, team.team_uuid)""",
+                                  (r.team_id, r.logo, r.team_uuid))
                 self.conn.execute(
                     """INSERT INTO standing (league, season, team_id, team_name, rank, gp, w, otw, l, otl, gf, ga, pts)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
@@ -129,6 +130,71 @@ class Store:
 
     def save_logo(self, team_id: str, content: bytes, mime: str, colour: str) -> None:
         self.conn.execute("UPDATE team SET logo=%s, logo_mime=%s, colour=%s WHERE team_id=%s", (content, mime, colour, team_id))
+
+    # ---- player pages and team games (web)
+    def player(self, league: str, uuid: str) -> dict | None:
+        return self._one("SELECT * FROM player WHERE league = %s AND player_uuid = %s", (league, uuid))
+
+    def photos(self, league: str) -> dict[str, str]:
+        return {r["player_uuid"]: r["photo_url"] for r in self._q("SELECT player_uuid, photo_url FROM player WHERE league = %s AND photo_url IS NOT NULL", (league,))}
+
+    def season_lines(self, kind: type, league: str, uuid: str) -> list[dict]:
+        """A player's stat rows (kind = Skater or Goalie), newest season first; the player's id-less rows of older seasons are
+        found by name, like the career totals do."""
+        t = kind.TABLE
+        return self._q(f"""SELECT * FROM {t} WHERE league = %s AND (player_uuid = %s OR (player_uuid IS NULL AND
+                           player_name IN (SELECT player_name FROM {t} WHERE league = %s AND player_uuid = %s))) ORDER BY season DESC, stage, team_code""",
+                       (league, uuid, league, uuid))
+
+    def game_log_rows(self, kind: type, league: str, uuid: str) -> list[dict]:
+        """A player's stored game log (kind = SkaterGame or GoalieGame), newest game first."""
+        return self._q(f"SELECT * FROM {kind.TABLE} WHERE league = %s AND player_uuid = %s ORDER BY played_on DESC", (league, uuid))
+
+    def game_seasons(self, league: str) -> list[str]:
+        return [r["season"] for r in self._q("SELECT DISTINCT season FROM game WHERE league = %s ORDER BY season DESC", (league,))]
+
+    def team_games(self, league: str, season: str, team_id: str) -> list[GameRecord]:
+        names = [f.name for f in fields(GameRecord) if not f.metadata.get("skip")]
+        rows = self._q("SELECT * FROM game WHERE league = %s AND season = %s AND (home_id = %s OR away_id = %s) ORDER BY played_on, game_uuid",
+                       (league, season, team_id, team_id))
+        return [GameRecord(**{n: (str(r[n]) if n == "played_on" else r[n]) for n in names}) for r in rows]
+
+    # ---- games, profiles and game logs (importer)
+    def teams_missing_uuid(self) -> list[dict]:
+        """Seasons (league, season, ssgt) whose standings have a club without a games-module uuid, newest first."""
+        return self._q("""SELECT DISTINCT s.league, s.name AS season, s.ssgt FROM season s JOIN standing st ON st.league = s.league AND st.season = s.name
+                          JOIN team t ON t.team_id = st.team_id WHERE t.team_uuid IS NULL AND s.ssgt IS NOT NULL ORDER BY s.name DESC""")
+
+    def team_ids_by_uuid(self) -> dict[str, str]:
+        return {r["team_uuid"]: r["team_id"] for r in self._q("SELECT team_uuid, team_id FROM team WHERE team_uuid IS NOT NULL")}
+
+    def save_profile(self, league: str, p: PlayerProfile) -> None:
+        cols = [f.name for f in fields(PlayerProfile)]
+        sets = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols[1:])
+        self.conn.execute(f"INSERT INTO player (league, {', '.join(cols)}) VALUES ({', '.join(['%s'] * (len(cols) + 1))}) "
+                          f"ON CONFLICT (league, player_uuid) DO UPDATE SET {sets}", (league,) + tuple(getattr(p, c) for c in cols))
+
+    def missing_profile_ids(self, league: str) -> list[str]:
+        rows = self._q("""SELECT DISTINCT player_uuid FROM (SELECT league, player_uuid FROM player_stat UNION SELECT league, player_uuid FROM goalie_stat) x
+                          WHERE league = %s AND player_uuid IS NOT NULL AND player_uuid NOT IN (SELECT player_uuid FROM player WHERE league = %s)""",
+                       (league, league))
+        return [r["player_uuid"] for r in rows]
+
+    def players_to_log(self, league: str, season: str, refetch: bool) -> list[str]:
+        """Players with a uuid in a season's stats; unless `refetch`, only those whose game log is not stored yet."""
+        done = "" if refetch else " AND player_uuid NOT IN (SELECT player_uuid FROM game_log_done WHERE league = %s AND season = %s)"
+        rows = self._q(f"""SELECT player_uuid FROM player_stat WHERE league = %s AND season = %s AND player_uuid IS NOT NULL{done} UNION
+                           SELECT player_uuid FROM goalie_stat WHERE league = %s AND season = %s AND player_uuid IS NOT NULL{done}""",
+                       (league, season) + (() if refetch else (league, season)) + (league, season) + (() if refetch else (league, season)))
+        return [r["player_uuid"] for r in rows]
+
+    def replace_game_log(self, league: str, season: str, uuid: str, games: list) -> None:
+        with self.conn.transaction():
+            for table in (SkaterGame.TABLE, GoalieGame.TABLE):
+                self.conn.execute(f"DELETE FROM {table} WHERE league = %s AND season = %s AND player_uuid = %s", (league, season, uuid))
+            for g in games:
+                self.conn.execute(type(g).insert_sql(), (league, season) + g.values())
+            self.conn.execute("INSERT INTO game_log_done (league, season, player_uuid) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (league, season, uuid))
 
     # ---- seasons
     def seasons(self, league: str | None = None) -> list[dict]:

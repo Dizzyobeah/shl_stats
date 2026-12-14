@@ -98,3 +98,9 @@ def test_missing_stats_stay_blank_not_zero():
                 "w": 1, "t": 0, "l": 2, "so": 0, "mip_seconds": None, "valid_ranking": False}]
     by_name = {g.name: g for g in GoalieBook(goalies).careers()}
     assert by_name["C"].svs_pct == 87.5 and by_name["C"].gaa is None and by_name["B"].svs_pct is None
+
+
+def test_careers_carry_the_player_uuid_unless_the_key_is_a_name():
+    rows = [{**Z, "season": "2010/2011", "player_uuid": "u1", "player_name": "Ann", "team_code": "AAA", "gp": 1, "tp": 1},
+            {**Z, "season": "2010/2011", "player_uuid": None, "player_name": "Bob", "team_code": "AAA", "gp": 1, "tp": 0}]
+    assert {c.name: c.uuid for c in SkaterBook(rows).careers()} == {"Ann": "u1", "Bob": None}

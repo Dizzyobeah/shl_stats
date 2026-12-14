@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS team (
   logo_url text,
   logo     bytea,                         -- the logo file itself
   logo_mime text,
+  team_uuid text,                         -- the id shl.se/sdhl.se's games module uses for the club
   colour   text NOT NULL DEFAULT '#7a869a'  -- brand colour; hand-edit with UPDATE if it looks off
 );
 
@@ -106,6 +107,50 @@ BEGIN
       ADD COLUMN swe_regular int, ADD COLUMN swe_playoff int, ADD COLUMN champion_id text, ADD COLUMN champion_name text;
   END IF;
 END $$;
+
+-- Older databases: the team uuid column (filled by the importer from the standings).
+ALTER TABLE team ADD COLUMN IF NOT EXISTS team_uuid text;
+
+-- Every game of a season and stage (league site: SHL all seasons, SDHL none; Swehockey's schedule fills SDHL).
+CREATE TABLE IF NOT EXISTS game (
+  league text NOT NULL, season text NOT NULL, stage text NOT NULL CHECK (stage IN ('regular', 'playoffs')),
+  game_uuid text NOT NULL, played_on date NOT NULL,
+  home_id text, away_id text,              -- team ids; NULL if the club is not in our team table
+  home_name text, away_name text, home_goals int, away_goals int,
+  decided_in text CHECK (decided_in IN ('ot', 'so', 'wo')),
+  venue text, attendance int,
+  FOREIGN KEY (league, season) REFERENCES season(league, name),
+  PRIMARY KEY (league, season, stage, game_uuid)
+);
+CREATE INDEX IF NOT EXISTS game_home ON game (league, home_id);
+CREATE INDEX IF NOT EXISTS game_away ON game (league, away_id);
+
+-- A player's bio and portrait, one row per player and league (from the league site's profile page).
+CREATE TABLE IF NOT EXISTS player (
+  league text NOT NULL, player_uuid text NOT NULL, full_name text NOT NULL,
+  birth_date text, nationality text, position text, shoots text, height_cm int, weight_kg int, photo_url text,
+  PRIMARY KEY (league, player_uuid)
+);
+
+-- One row per player and game, from the league site's player game log (SHL only; sdhl.se serves empty logs).
+CREATE TABLE IF NOT EXISTS skater_game (
+  league text NOT NULL, season text NOT NULL, player_uuid text NOT NULL, played_on date NOT NULL,
+  home_team text NOT NULL, away_team text NOT NULL, stage text NOT NULL, series text,
+  g int, a int, tp int, plus_minus int, pim int, ppg int, shg int, gwg int, sog int, hits int,
+  toi_seconds int,
+  PRIMARY KEY (league, season, player_uuid, played_on, home_team, away_team, stage)
+);
+CREATE TABLE IF NOT EXISTS goalie_game (
+  league text NOT NULL, season text NOT NULL, player_uuid text NOT NULL, played_on date NOT NULL,
+  home_team text NOT NULL, away_team text NOT NULL, stage text NOT NULL, series text,
+  gpi int, gs int, w int, t int, l int, so int, ga int, soga int, svs int, gaa numeric, svs_pct numeric,
+  PRIMARY KEY (league, season, player_uuid, played_on, home_team, away_team, stage)
+);
+-- Players whose game log for a season is stored (closed seasons are then never fetched again).
+CREATE TABLE IF NOT EXISTS game_log_done (
+  league text NOT NULL, season text NOT NULL, player_uuid text NOT NULL,
+  PRIMARY KEY (league, season, player_uuid)
+);
 
 CREATE INDEX IF NOT EXISTS player_stat_league_season ON player_stat (league, season);
 CREATE INDEX IF NOT EXISTS goalie_stat_league_season ON goalie_stat (league, season);

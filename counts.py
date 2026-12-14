@@ -121,6 +121,7 @@ class SkaterCareer:
     toi: int | None = None   # average seconds per game
     tppg: float = 0.0
     rank: int | None = None
+    uuid: str | None = None   # the player's id, if the rows had one (the profile page is keyed by it)
 
 
 @dataclass
@@ -140,6 +141,7 @@ class GoalieCareer:
     gaa: float | None = None
     qualified: bool = False
     rank: int | None = None
+    uuid: str | None = None
 
 
 class CareerBook:
@@ -167,7 +169,8 @@ class CareerBook:
         """Sums per player key, plus the teams in order of appearance. A stat no season recorded stays None (SDHL has no hits)."""
         out: dict[str, dict] = {}
         for r in sorted(self.rows, key=lambda r: r["season"]):
-            p = out.setdefault(self.key(r), {"name": r["player_name"], "teams": [], **{k: None for k in self.SUMMED}})
+            key = self.key(r)
+            p = out.setdefault(key, {"name": r["player_name"], "teams": [], "uuid": None if key.startswith("name:") else key, **{k: None for k in self.SUMMED}})
             for k in self.SUMMED:
                 if r[k] is not None:
                     p[k] = (p[k] or 0) + r[k]

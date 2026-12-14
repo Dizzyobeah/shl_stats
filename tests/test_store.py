@@ -3,7 +3,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import TeamAsset
 from db import Store
 from fakes import FakeConn
-from models import Goalie, SeasonIds, Skater, Standing
+from models import GameRecord, Goalie, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing
 
 
 def test_replace_stats_deletes_then_inserts_each_row_in_one_transaction():
@@ -38,9 +38,9 @@ def test_stat_count_of_a_table_or_column():
 
 def test_save_standings_upserts_team_and_standing():
     conn = FakeConn()
-    Store(conn).save_standings("shl", "2025/2026", [Standing("LHC", "3", 1, 52, 30, 2, 10, 4, 150, 100, 98, "http://logo")])
+    Store(conn).save_standings("shl", "2025/2026", [Standing("LHC", "3", 1, 52, 30, 2, 10, 4, 150, 100, 98, "http://logo", "uuid-3")])
     team, standing = conn.sql
-    assert team[1] == ("3", "http://logo") and "INSERT INTO team" in team[0]
+    assert team[1] == ("3", "http://logo", "uuid-3") and "INSERT INTO team" in team[0] and "team_uuid" in team[0]
     assert standing[1] == ("shl", "2025/2026", "3", "LHC", 1, 52, 30, 2, 10, 4, 150, 100, 98)
 
 
@@ -55,3 +55,67 @@ def test_league_teams_and_assets_shape_rows():
     store = Store(conn)
     assert store.league_teams("shl") == {"1": "A"}
     assert store.team_assets() == {"1": TeamAsset("#111", None)}
+
+
+def test_teams_missing_uuid_names_the_season_to_refetch():
+    conn = FakeConn({"team_uuid IS NULL": [{"league": "shl", "season": "2025/2026", "ssgt": "x"}]})
+    assert Store(conn).teams_missing_uuid() == [{"league": "shl", "season": "2025/2026", "ssgt": "x"}]
+
+
+def test_team_uuid_map():
+    assert Store(FakeConn({"team_uuid IS NOT NULL": [{"team_uuid": "u1", "team_id": "FBK"}]})).team_ids_by_uuid() == {"u1": "FBK"}
+
+
+def test_replace_games_keeps_the_stage_key():
+    conn = FakeConn()
+    Store(conn).replace_stats(GameRecord, "shl", "2025/2026", "regular", [GameRecord("g1", "2026-01-01", home_id="A")])
+    assert conn.sql[0][0].startswith("DELETE FROM game ") and conn.sql[1][1][:5] == ("shl", "2025/2026", "regular", "g1", "2026-01-01")
+
+
+def test_save_profile_upserts_one_row_per_player_and_league():
+    conn = FakeConn()
+    Store(conn).save_profile("shl", PlayerProfile("u", "Ann", photo_url="http://p"))
+    sql, params = conn.sql[0]
+    assert "INSERT INTO player" in sql and "ON CONFLICT (league, player_uuid) DO UPDATE" in sql and params[:3] == ("shl", "u", "Ann") and params[-1] == "http://p"
+
+
+def test_players_missing_a_profile_are_the_stat_uuids_not_yet_stored():
+    conn = FakeConn({"NOT IN (SELECT player_uuid FROM player": [{"player_uuid": "a"}, {"player_uuid": "b"}]})
+    assert Store(conn).missing_profile_ids("sdhl") == ["a", "b"]
+    assert conn.sql[0][1] == ("sdhl", "sdhl")
+
+
+def test_replace_game_log_clears_both_kinds_then_inserts_and_marks_the_player_done():
+    conn = FakeConn()
+    Store(conn).replace_game_log("shl", "2025/2026", "u", [SkaterGame("u", "2026-01-01", "A", "B", "regular", "Regular season", g=1)])
+    sqls = [q[0] for q in conn.sql]
+    assert sqls[0].startswith("DELETE FROM skater_game") and sqls[1].startswith("DELETE FROM goalie_game")
+    assert sqls[2].startswith("INSERT INTO skater_game (league, season, player_uuid") and conn.sql[2][1][:3] == ("shl", "2025/2026", "u")
+    assert "INSERT INTO game_log_done" in sqls[3] and conn.sql[3][1] == ("shl", "2025/2026", "u")
+
+
+def test_players_to_log_skips_those_done_unless_the_season_is_active():
+    conn = FakeConn({"UNION": [{"player_uuid": "a"}]})
+    store = Store(conn)
+    assert store.players_to_log("shl", "2024/2025", refetch=False) == ["a"] and "game_log_done" in conn.sql[0][0]
+    store.players_to_log("shl", "2026/2027", refetch=True)
+    assert "game_log_done" not in conn.sql[1][0]
+
+
+def test_player_page_reads():
+    conn = FakeConn({"photo_url IS NOT NULL": [{"player_uuid": "u", "photo_url": "p"}], "FROM player WHERE": [{"player_uuid": "u", "full_name": "Ann"}],
+                     "FROM skater_game": [{"played_on": "d"}], "FROM player_stat": [{"season": "s"}]})
+    store = Store(conn)
+    assert store.player("shl", "u")["full_name"] == "Ann" and store.player("shl", "u") is not None
+    assert store.photos("shl") == {"u": "p"}
+    assert store.season_lines(Skater, "shl", "u") == [{"season": "s"}]
+    assert "player_name IN (SELECT player_name FROM player_stat WHERE league = %s AND player_uuid = %s)" in conn.sql[-1][0]
+    assert store.game_log_rows(SkaterGame, "shl", "u") == [{"played_on": "d"}]
+
+
+def test_team_games_become_game_records():
+    row = {"game_uuid": "g", "played_on": __import__("datetime").date(2026, 1, 1), "home_id": "A", "away_id": "B", "home_name": None, "away_name": None,
+           "home_goals": 1, "away_goals": 0, "decided_in": None, "venue": "V", "attendance": 5}
+    games = Store(FakeConn({"FROM game": [row]})).team_games("shl", "2025/2026", "A")
+    assert games == [GameRecord("g", "2026-01-01", "A", "B", None, None, 1, 0, None, "V", 5)]
+    assert Store(FakeConn({"DISTINCT season FROM game": [{"season": "2025/2026"}]})).game_seasons("shl") == ["2025/2026"]

@@ -7,7 +7,8 @@ from dataclasses import asdict, dataclass
 
 import pandas as pd
 
-from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
+from counts import GoalieBook, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title
+from models import GameRecord, GoalieGame, SkaterGame
 
 FONT = '"Optimistic VF",Montserrat,Helvetica,Arial,"Noto Sans",sans-serif'
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
@@ -53,11 +54,20 @@ class CareerTable:
     """A leaders table: COLUMNS is [(header, getter)]; the frame is one column per entry."""
     COLUMNS: tuple = ()
 
-    def __init__(self, careers: list) -> None:
-        self.careers = careers
+    def __init__(self, careers: list, league: str | None = None, photos: dict[str, str] | None = None) -> None:
+        self.careers, self.league, self.photos = careers, league, photos or {}
 
     def frame(self) -> pd.DataFrame:
-        return pd.DataFrame({head: [get(c) for c in self.careers] for head, get in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
+        df = pd.DataFrame({head: [get(c) for c in self.careers] for head, get in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
+        if self.league:  # a portrait and a link to the player's page, for players that have an id
+            df.insert(1, "Foto", [self.photos.get(c.uuid, "") for c in self.careers])
+            df.insert(3, "Profil", [player_link(self.league, c.uuid) if c.uuid else "" for c in self.careers])
+        return df
+
+
+def player_link(league: str, uuid: str) -> str:
+    """Path of a player's page (player_page.py, url_path 'player')."""
+    return f"/player?league={league}&id={uuid}"
 
 
 def _attr(name: str):
@@ -76,6 +86,105 @@ class GoalieTable(CareerTable):
                ("GPI", _attr("gpi")), ("SVS", _attr("svs")), ("SVS%", lambda c: _round(c.svs_pct)), ("GA", _attr("ga")),
                ("GAA", lambda c: _round(c.gaa)), ("W", _attr("w")), ("T", _attr("t")), ("L", _attr("l")), ("SO", _attr("so")),
                ("MIP", lambda c: _mmss(c.mip_seconds)))
+
+
+class RowTable:
+    """A table over stored rows (dicts from the database): COLUMNS is [(header, key or function of the row)]."""
+    COLUMNS: tuple = ()
+
+    def __init__(self, rows: list) -> None:
+        self.rows = rows
+
+    def frame(self) -> pd.DataFrame:
+        get = lambda col, r: col(r) if callable(col) else r.get(col)
+        return pd.DataFrame({head: [get(col, r) for r in self.rows] for head, col in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
+
+
+_toi = lambda r: _mmss(r.get("toi_seconds"))
+_pct = lambda r: _round(100 * r["svs"] / (r["svs"] + r["ga"])) if (r.get("svs") or 0) + (r.get("ga") or 0) else None
+_season_head = (("Säsong", "season"), ("Serie", lambda r: STAGE[r["stage"]]), ("Lag", "team_code"), ("GP", "gp"))
+
+
+class SkaterSeasons(RowTable):
+    """One line per season, team and stage of a skater (the player page)."""
+    COLUMNS = _season_head + (("G", "g"), ("A", "a"), ("TP", "tp"), ("PIM", "pim"), ("+/-", "plus_minus"), ("SOG", "sog"), ("TOI/GP", _toi))
+
+
+class GoalieSeasons(RowTable):
+    COLUMNS = _season_head + (("GPI", "gpi"), ("SVS", "svs"), ("SVS%", _pct), ("GA", "ga"), ("W", "w"), ("L", "l"), ("SO", "so"),
+                              ("MIP", lambda r: _mmss(r.get("mip_seconds"))))
+
+
+_game_head = (("Datum", lambda r: str(r["played_on"])), ("Match", lambda r: f"{r['home_team']} - {r['away_team']}"), ("Serie", "series"))
+
+
+class SkaterGames(RowTable):
+    """A skater's game log."""
+    COLUMNS = _game_head + (("G", "g"), ("A", "a"), ("TP", "tp"), ("+/-", "plus_minus"), ("PIM", "pim"), ("SOG", "sog"), ("Hits", "hits"), ("TOI", _toi))
+
+
+class GoalieGames(RowTable):
+    COLUMNS = _game_head + (("GS", "gs"), ("W", "w"), ("L", "l"), ("GA", "ga"), ("SOGA", "soga"), ("SVS", "svs"), ("SVS%", "svs_pct"), ("SO", "so"))
+
+
+class TeamGames:
+    """One team's games of a season, from its side: opponent, score as goals for-against, and W/L (OT/SO for extra time)."""
+
+    def __init__(self, games: list[GameRecord], team_id: str, names: dict[str, str]) -> None:
+        self.games, self.team_id, self.names = games, team_id, names
+
+    def _opponent(self, g: GameRecord) -> str:
+        other = g.opponent_of(self.team_id)
+        return self.names.get(other) or (g.away_name if g.is_home(self.team_id) else g.home_name) or ""
+
+    def frame(self) -> pd.DataFrame:
+        me = self.team_id
+        rows = [(g.played_on, "Hemma" if g.is_home(me) else "Borta", self._opponent(g),
+                 f"{g.home_goals}-{g.away_goals}" if g.is_home(me) else f"{g.away_goals}-{g.home_goals}", g.result_for(me), g.venue, g.attendance)
+                for g in self.games]
+        return pd.DataFrame(rows, columns=["Datum", "H/B", "Motstånd", "Resultat", "Utfall", "Arena", "Publik"])
+
+
+class PlayerView:
+    """What the player page shows, without Streamlit: a goalie is anyone with goalie rows (goalies also appear in the skater table),
+    and the game log is that kind's."""
+
+    def __init__(self, profile: dict | None, skater_rows: list[dict], goalie_rows: list[dict], log_rows: list[dict] | None = None) -> None:
+        self.profile = profile or {}
+        self.goalie = bool(goalie_rows)
+        self.rows = goalie_rows if self.goalie else skater_rows
+        self.log_rows = log_rows or []
+
+    @property
+    def log_kind(self) -> type:
+        return GoalieGame if self.goalie else SkaterGame
+
+    @property
+    def name(self) -> str:
+        return self.profile.get("full_name") or (self.rows[0]["player_name"] if self.rows else "")
+
+    def bio(self) -> str:
+        p = self.profile
+        parts = [p.get("position"), f"född {p['birth_date']}" if p.get("birth_date") else None, p.get("nationality"),
+                 f"{p['height_cm']} cm" if p.get("height_cm") else None, f"{p['weight_kg']} kg" if p.get("weight_kg") else None]
+        return " · ".join(x for x in parts if x)
+
+    def career(self, stage: str) -> pd.DataFrame:
+        """Career totals of one stage (the leader table's columns, without rank and name)."""
+        rows = [r for r in self.rows if r["stage"] == stage]
+        book = (GoalieBook if self.goalie else SkaterBook)(rows)
+        table = (GoalieTable if self.goalie else SkaterTable)(book.careers())
+        return table.frame().drop(columns=["Rank", "Spelare"])
+
+    def seasons(self) -> pd.DataFrame:
+        return (GoalieSeasons if self.goalie else SkaterSeasons)(self.rows).frame()
+
+    def seasons_list(self) -> list[str]:
+        """Seasons of the game log, newest first."""
+        return sorted({r["season"] for r in self.log_rows}, reverse=True)
+
+    def game_log(self, season: str) -> pd.DataFrame:
+        return (GoalieGames if self.goalie else SkaterGames)([r for r in self.log_rows if r["season"] == season]).frame()
 
 
 STAGE = {"regular": "Regular-season", "playoffs": "Playoff"}
@@ -114,8 +223,8 @@ class LeaderSpec:
             return f"{label} totals for {season}. {GOALIE_RULE[league]} Updated daily."
         return f"{label} career totals. {GOALIE_RULE[league]} Goalie statistics start in {GOALIE_START[league]}. Updated daily."
 
-    def table(self, careers: list[SkaterCareer] | list[GoalieCareer]) -> CareerTable:
-        return (SkaterTable if self.kind == "players" else GoalieTable)(careers)
+    def table(self, careers: list[SkaterCareer] | list[GoalieCareer], league: str | None = None, photos: dict[str, str] | None = None) -> CareerTable:
+        return (SkaterTable if self.kind == "players" else GoalieTable)(careers, league, photos)
 
 
 class TitleChart:

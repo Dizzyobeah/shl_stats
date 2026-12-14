@@ -1,7 +1,7 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from importer import ChampionFinder, Importer, StatGaps, brand_colour
-from models import Game, Skater
+from models import LEAGUES, Game, GameRecord, PlayerProfile, Skater, SkaterGame
 from swehockey import SweGoalie, SweSkater, TeamCodes
 
 
@@ -142,3 +142,116 @@ def test_update_champions_stores_the_matched_club_and_skips_stopped_finals():
     imp.champions = type("F", (), {"find": lambda self, s, teams: "1"})()
     imp.update_champions()
     assert store.champions == [("sdhl", "2022/2023", "1", "Luleå/MSSK")]
+
+
+class GameStore(FakeStore):
+    """FakeStore plus what the games, profiles and game logs ask for."""
+
+    def __init__(self, seasons, stored=0, missing=(), to_log=(), no_uuid=()):
+        super().__init__(seasons=seasons)
+        self.all, self.stored, self.missing, self.to_log, self.no_uuid = seasons, stored, list(missing), list(to_log), list(no_uuid)
+        self.replaced, self.profiles, self.logs, self.saved = [], [], [], []
+
+    def seasons(self, league=None):
+        return self.all
+
+    def team_ids_by_uuid(self):
+        return {"ua": "A", "ub": "B"}
+
+    def stat_count(self, kind, league, season, stage, column="*"):
+        return self.stored
+
+    def replace_stats(self, kind, league, season, stage, rows):
+        self.replaced.append((kind, league, season, stage, rows))
+
+    def league_teams(self, league, season=None):
+        return {"A": "Alpha", "B": "Beta"}
+
+    def missing_profile_ids(self, league):
+        return self.missing
+
+    def save_profile(self, league, p):
+        self.profiles.append((league, p.player_uuid))
+
+    def players_to_log(self, league, season, refetch):
+        self.logs.append((league, season, refetch))
+        return self.to_log
+
+    def replace_game_log(self, league, season, uuid, games):
+        self.saved.append((league, season, uuid, len(games)))
+
+    def teams_missing_uuid(self):
+        return self.no_uuid
+
+    def save_standings(self, league, season, rows):
+        self.no_uuid = [r for r in self.no_uuid if r["season"] != season]
+        self.written.append((league, season))
+
+
+class GameSite:
+    def __init__(self, league, records=(), profile=None, log=()):
+        self.league, self._records, self._profile, self._log = LEAGUES[league], list(records), profile, list(log)
+
+    def game_records(self, ssgt):
+        return self._records
+
+    def profile(self, uuid):
+        return self._profile
+
+    def game_log(self, uuid, season):
+        return self._log
+
+    def standings(self, ssgt):
+        return []
+
+
+def season(league="shl", state="closed", **kw):
+    return {"league": league, "name": "2025/2026", "ssgt": "r", "state": state, "playoff_ssgt": None, "playoff_state": None,
+            "swe_regular": None, "swe_playoff": None, **kw}
+
+
+def test_import_games_resolves_site_clubs_by_uuid_and_skips_stored_closed_seasons():
+    rec = GameRecord("g", "2026-01-01", home_uuid="ua", away_uuid="ub", home_goals=1, away_goals=0)
+    store = GameStore([season()])
+    importer(store, sites={"shl": GameSite("shl", [rec])}).import_games()
+    kind, league, name, stage, rows = store.replaced[0]
+    assert (kind, league, name, stage) == (GameRecord, "shl", "2025/2026", "regular") and (rows[0].home_id, rows[0].away_id) == ("A", "B")
+    stored = GameStore([season()], stored=5)
+    importer(stored, sites={"shl": GameSite("shl", [rec])}).import_games()
+    assert stored.replaced == []
+    live = GameStore([season(state="active")], stored=5)
+    importer(live, sites={"shl": GameSite("shl", [rec])}).import_games()
+    assert len(live.replaced) == 1
+
+
+def test_import_games_for_sdhl_reads_swehockeys_schedule_and_matches_names():
+    class Swe:
+        def schedule(self, series):
+            return [GameRecord("swe:1", "2026-01-01", home_name="Alpha HC", away_name="Nobody", home_goals=2, away_goals=1)]
+    store = GameStore([season("sdhl", swe_regular=7)])
+    importer(store, Swe(), sites={"sdhl": GameSite("sdhl")}).import_games()
+    rows = store.replaced[0][4]
+    assert (rows[0].home_id, rows[0].away_id) == ("A", None)
+
+
+def test_import_profiles_saves_found_players_only():
+    store = GameStore([], missing=["u1"])
+    imp = importer(store, sites={"shl": GameSite("shl", profile=PlayerProfile("u1", "Ann")), "sdhl": GameSite("sdhl")})
+    imp.import_profiles()
+    assert store.profiles == [("shl", "u1")]  # sdhl has no page for it
+    store2 = GameStore([], missing=["u1"])
+    importer(store2, sites={"shl": GameSite("shl"), "sdhl": GameSite("sdhl")}).import_profiles()
+    assert store2.profiles == []
+
+
+def test_import_game_logs_only_for_leagues_with_logs_and_refetches_the_active_season():
+    log = [SkaterGame("u", "2026-01-01", "A", "B", "regular", "Regular season")]
+    store = GameStore([season(state="active"), season("sdhl")], to_log=["u"])
+    importer(store, sites={"shl": GameSite("shl", log=log), "sdhl": GameSite("sdhl")}).import_game_logs()
+    assert store.logs == [("shl", "2025/2026", True)] and store.saved == [("shl", "2025/2026", "u", 1)]
+
+
+def test_fill_team_uuids_fetches_each_season_until_no_club_lacks_one():
+    store = GameStore([], no_uuid=[{"league": "shl", "season": "2025/2026", "ssgt": "a"}, {"league": "shl", "season": "2024/2025", "ssgt": "b"}])
+    importer(store, sites={"shl": GameSite("shl")}).fill_team_uuids()
+    assert store.written == [("shl", "2025/2026"), ("shl", "2024/2025")]

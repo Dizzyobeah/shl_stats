@@ -2,7 +2,7 @@ import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import pytest
 
-from models import LEAGUES, Game, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, mmss_to_seconds
+from models import LEAGUES, Game, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason, mmss_to_seconds
 from swehockey import SweGoalie, SweSkater
 
 
@@ -137,3 +137,21 @@ def test_game_log_rows_carry_their_own_stage_so_only_league_and_season_prefix_th
     assert SkaterGame.insert_sql().startswith("INSERT INTO skater_game (league, season, player_uuid, played_on, home_team, away_team, stage, series,")
     assert GameRecord.insert_sql().startswith("INSERT INTO game (league, season, stage, game_uuid, played_on,")
     assert Skater.insert_sql().startswith("INSERT INTO player_stat (league, season, stage, player_name")
+
+
+def test_skater_and_goalie_rows_carry_the_club_uuid_for_team_pages():
+    x = {"info": {"uuid": "u", "fullName": "Ann", "team": {"code": "SKE", "uuid": "50e6-50e6DYeWM"}}, "GP": 1, "TP": 0, "G": 0, "A": 0, "PIM": 0,
+         "GWG": 0, "PPG": 0, "SOG": 0, "Hits": 0, "BkS": 0, "Plus": 0, "Minus": 0, "PlusMinus": 0, "TOI_GP": "10:00"}
+    assert Skater.from_api(LEAGUES["shl"], x).team_uuid == "50e6-50e6DYeWM"
+    assert "team_uuid" in Skater.columns() and "team_uuid" in Goalie.columns()
+    assert Skater.from_swehockey(SweSkater("Alpha HC", "Ann", gp=1, tp=1), "ALP").team_uuid is None
+
+
+def test_team_season_reads_one_clubs_merged_row_of_the_team_tables():
+    row = {"GP": 22, "G": 77, "SOG": 704, "SEff": "10.94", "SVS": 419, "SOGA": 480, "SVSPerc": "87.29", "PPG": 22, "PPOpp": 79, "PPPerc": "27.85",
+           "FOW": 587, "FO": 1121, "FOPerc": "52.36", "PPGA": 13, "PKOpp": 69, "PKPerc": "81.16", "GPG": "3.50", "GAPG": "2.77", "Rank": 1}
+    t = TeamSeason.from_row("2025/2026", "50e6-50e6DYeWM", row)
+    assert (t.team_uuid, t.season, t.gf, t.sog, t.se_pct, t.svs, t.soga, t.svs_pct) == ("50e6-50e6DYeWM", "2025/2026", 77, 704, 10.94, 419, 480, 87.29)
+    assert (t.pp_pct, t.pk_pct, t.pkopp, t.fo_pct, t.gpg, t.gapg) == (27.85, 81.16, 69, 52.36, 3.5, 2.77)
+    assert TeamSeason.from_row("2011/2012", "u", {"G": 5}).sog is None  # a table the site lacks leaves its fields empty
+    assert TeamSeason.TABLE == "team_stat" and TeamSeason.PREFIX == ("league",)

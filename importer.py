@@ -310,6 +310,40 @@ class Importer:
                     self.store.mark_loaded(league, name, stage, "games")
                 time.sleep(self.pause)
 
+    def fill_row_clubs(self) -> None:
+        """Give rows without a club uuid (Swehockey rows) their club key, so team pages list those players too: the uuid the site's
+        rows give the same team code, otherwise the club of that season's standings whose id is the code or whose name it matches. A code that
+        matches no club is left without one and logged."""
+        keys = self.store.club_keys()
+        for league in LEAGUES:
+            codes = self.store.code_clubs(league)
+            for season, code in self.store.rows_without_club(league):
+                key = codes.get(code)
+                if not key:
+                    teams = self.store.league_teams(league, season)
+                    team_id = code if code in teams else TeamMatcher(teams).match(code)  # old clubs: the code is the team id
+                    key = keys.get(team_id) if team_id else None
+                if key:
+                    self.store.set_row_club(league, season, code, key)
+                else:
+                    print(league, season, code, "no club found for its rows", flush=True)
+
+    def import_team_stats(self) -> None:
+        """Every club's team totals per season (team pages): a closed season once, the season in progress on every daily run.
+        A season whose tables fail is tried again next time."""
+        for s in self.store.seasons():
+            league, name, ssgt = s["league"], s["name"], s["ssgt"]
+            if not ssgt or (s["state"] == "closed" and self.store.team_stats_loaded(league, name)):
+                continue
+            try:
+                rows = self.sites[league].team_seasons(name, ssgt, s["state"])
+            except requests.RequestException as e:
+                print(league, name, "team tables skipped:", repr(e), flush=True)
+                continue
+            self.store.replace_team_seasons(league, name, rows)
+            print(league, name, len(rows), "team totals", flush=True)
+            time.sleep(self.pause)
+
     def import_profiles(self) -> None:
         """Bio and portrait for every player with a uuid that has none stored yet. ponytail: a player the site has no page for
         is asked again on every run; add a 'checked' marker if that gets slow."""
@@ -374,7 +408,9 @@ class Importer:
         self.refresh_summaries()
         self.update_champions()
         self.fill_team_uuids()
+        self.fill_row_clubs()
         self.import_games()
+        self.import_team_stats()
         self.import_profiles()
         self.import_game_logs()
         self.store.set_state(LAST_REFRESH)

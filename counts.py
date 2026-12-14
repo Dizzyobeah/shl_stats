@@ -4,6 +4,8 @@ from __future__ import annotations
 import base64
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urlencode
+import unicodedata
 
 
 @dataclass
@@ -221,3 +223,40 @@ class GoalieBook(CareerBook):
             rank += p.qualified
             p.rank = rank if p.qualified else None
         return ranked
+
+
+@dataclass(frozen=True)
+class Hit:
+    kind: str    # 'player', 'team' or 'season'
+    label: str
+    url: str
+
+
+class SearchIndex:
+    """Finds players, teams and seasons by any words of their name, ignoring case and accents ('skroder' finds 'Skröder').
+    Each hit links to its page. Players without a player id have no page, so they are not offered."""
+    PER_KIND = 8
+
+    def __init__(self, players: list[tuple], teams: list[tuple], seasons: list[tuple]) -> None:
+        def entry(kind, league, name, params):  # the label names the league: both have a Skellefteå and a 2019/2020
+            return kind, f"{name} ({league.upper()})", f"/{kind}?{urlencode({'league': league, **params})}", name
+        self.entries = ([entry("player", lg, name, {"id": uuid}) for lg, uuid, name in players if uuid]
+                        + [entry("team", lg, name, {"id": tid}) for lg, tid, name in teams]
+                        + [entry("season", lg, name, {"name": name}) for lg, name in seasons])
+
+    @staticmethod
+    def _fold(text: str) -> str:
+        """Lower case with accents removed, so 'ö' matches 'o'."""
+        decomposed = unicodedata.normalize("NFKD", text.casefold())
+        return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+    def find(self, query: str) -> list[Hit]:
+        words = self._fold(query).split()
+        if not words:
+            return []
+        out: list[Hit] = []
+        for kind in ("player", "team", "season"):
+            matches = [Hit(k, label, url) for k, label, url, key in self.entries
+                       if k == kind and all(w in self._fold(key) for w in words)]
+            out += matches[:self.PER_KIND]
+        return out

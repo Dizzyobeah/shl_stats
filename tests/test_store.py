@@ -1,9 +1,11 @@
+import re
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import TeamAsset
+import db
 from db import Store
 from fakes import FakeConn
-from models import GameRecord, Goalie, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing
+from models import GameRecord, Goalie, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def test_replace_stats_deletes_then_inserts_each_row_in_one_transaction():
@@ -142,3 +144,82 @@ def test_import_state_round_trip():
     store.set_state("last_refresh")
     sql, params = conn.sql[-1]
     assert "INSERT INTO import_state" in sql and "ON CONFLICT (key) DO UPDATE" in sql and params == ("last_refresh",)
+
+
+def test_team_pages_read_the_roster_of_a_club_in_one_season_split_by_kind():
+    conn = FakeConn({"FROM player_stat": [{"player_name": "Ann"}], "FROM goalie_stat": [{"player_name": "Gus"}]})
+    skaters, goalies = Store(conn).roster("shl", "2025/2026", "50e6-50e6DYeWM")
+    assert [r["player_name"] for r in skaters] == ["Ann"] and [r["player_name"] for r in goalies] == ["Gus"]
+    assert all("team_uuid = %s" in sql and "stage = 'regular'" in sql for sql, _ in conn.sql)
+    assert conn.sql[0][1] == ("shl", "2025/2026", "50e6-50e6DYeWM")
+
+
+def test_team_seasons_are_loaded_when_the_season_has_rows_and_replaced_as_a_whole():
+    assert Store(FakeConn({"FROM team_stat": [{"x": 1}]})).team_stats_loaded("shl", "2000/2001") is True
+    conn = FakeConn()
+    Store(conn).replace_team_seasons("shl", "2000/2001", [TeamSeason("2000/2001", "u", gf=5), TeamSeason("2000/2001", "v")])
+    assert conn.sql[0][0].startswith("DELETE FROM team_stat") and conn.sql[0][1] == ("shl", "2000/2001")
+    assert [sql[:42] for sql, _ in conn.sql[1:]] == ["INSERT INTO team_stat (league, season, tea"] * 2
+
+
+def test_team_history_lists_seasons_newest_first():
+    conn = FakeConn({"FROM team_stat": [{"season": "2025/2026"}], "FROM standing": [{"season": "2025/2026", "rank": 1}]})
+    store = Store(conn)
+    assert store.team_seasons("shl", "u") == [{"season": "2025/2026"}] and "ORDER BY season DESC" in conn.sql[0][0]
+    assert store.team_standings("shl", "AAA") == [{"season": "2025/2026", "rank": 1}] and "ORDER BY season DESC" in conn.sql[1][0]
+
+
+def test_roster_seasons_are_the_seasons_with_a_player_of_that_club():
+    conn = FakeConn({"DISTINCT season": [{"season": "2025/2026"}, {"season": "2024/2025"}]})
+    assert Store(conn).roster_seasons("shl", "u") == ["2025/2026", "2024/2025"]
+    assert "WHERE league = %s AND team_uuid = %s ORDER BY season DESC" in conn.sql[0][0]
+
+
+def test_search_and_season_page_reads():
+    conn = FakeConn({"FROM standing WHERE league": [{"rank": 1}], "SELECT champion_id": [{"champion_id": "SAIK", "champion_name": "Skellefteå"}],
+                     "DISTINCT ON (league, team_id)": [{"league": "shl", "team_id": "SAIK", "team_name": "Skellefteå"}],
+                     "FROM team WHERE team_id": [{"club": "50e6-50e6DYeWM"}]})
+    store = Store(conn)
+    assert store.season_standings("shl", "2025/2026") == [{"rank": 1}] and "ORDER BY rank" in conn.sql[0][0]
+    assert store.season_champion("shl", "2025/2026") == ("SAIK", "Skellefteå")
+    assert store.search_teams() == [("shl", "SAIK", "Skellefteå")] and "ORDER BY league, team_id, season DESC" in conn.sql[2][0]
+    assert store.team_uuid("SAIK") == "50e6-50e6DYeWM"
+    assert store.search_players() == [] and "player_uuid IS NOT NULL" in conn.sql[-1][0]
+    assert store.search_seasons() == [] and conn.sql[-1][0].startswith("SELECT league, name FROM season")
+
+
+def test_seasons_a_club_won_are_its_champion_seasons_newest_first():
+    conn = FakeConn({"FROM season WHERE league": [{"name": "2025/2026"}]})
+    assert Store(conn).champion_seasons("shl", "SAIK") == ["2025/2026"]
+    assert "champion_id = %s" in conn.sql[0][0] and "ORDER BY name DESC" in conn.sql[0][0] and conn.sql[0][1] == ("shl", "SAIK")
+
+
+def test_migrations_run_once_each_in_name_order_and_are_recorded(tmp_path):
+    for name, sql in (("0002_b.sql", "ALTER TABLE b"), ("0001_a.sql", "ALTER TABLE a"), ("0003_c.sql", "ALTER TABLE c")):
+        (tmp_path / name).write_text(sql)
+    conn = FakeConn({"FROM schema_migration": [{"name": "0001_a.sql"}]})
+    assert db.migrate(conn, tmp_path) == ["0002_b.sql", "0003_c.sql"]
+    run = [(sql, params) for sql, params in conn.sql if not sql.startswith("SELECT")]
+    assert run == [("ALTER TABLE b", None), ("INSERT INTO schema_migration (name) VALUES (%s)", ("0002_b.sql",)),
+                   ("ALTER TABLE c", None), ("INSERT INTO schema_migration (name) VALUES (%s)", ("0003_c.sql",))]
+
+
+def test_shipped_migrations_are_numbered_sql_files():
+    names = [p.name for p in sorted(db.MIGRATIONS.glob("*.sql"))]
+    assert names and all(re.fullmatch(r"\d{4}_[a-z0-9_]+\.sql", n) for n in names)
+    assert [int(n[:4]) for n in names] == list(range(1, len(names) + 1))
+
+
+def test_club_keys_fall_back_to_the_team_id_for_clubs_only_swehockey_knows():
+    conn = FakeConn({"COALESCE(team_uuid, team_id)": [{"team_id": "swe:Ormsta HC", "club": "swe:Ormsta HC"}]})
+    store = Store(conn)
+    assert store.club_keys() == {"swe:Ormsta HC": "swe:Ormsta HC"}
+    store.team_uuid("swe:Ormsta HC")
+    assert "COALESCE(team_uuid, team_id)" in conn.sql[-1][0]
+
+
+def test_row_clubs_are_set_on_both_tables_only_where_missing():
+    conn = FakeConn()
+    Store(conn).set_row_club("sdhl", "2011/2012", "AIK", "f7c8")
+    assert [sql.split(" SET")[0] for sql, _ in conn.sql] == ["UPDATE player_stat", "UPDATE goalie_stat"]
+    assert all("team_uuid IS NULL" in sql and params == ("f7c8", "sdhl", "2011/2012", "AIK") for sql, params in conn.sql)

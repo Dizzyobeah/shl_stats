@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from counts import TeamAsset
-from models import GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing
+from models import GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def connect() -> psycopg.Connection:
@@ -15,8 +15,31 @@ def connect() -> psycopg.Connection:
     return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row, autocommit=True)
 
 
-def init(conn: psycopg.Connection) -> None:
+MIGRATIONS = pathlib.Path(__file__).parent / "migrations"
+
+
+def init(conn: psycopg.Connection) -> list[str]:
+    """Apply schema.sql (idempotent: the tables as they are now) and then every migration not yet applied. Returns the new ones."""
     conn.execute((pathlib.Path(__file__).parent / "schema.sql").read_text())
+    return migrate(conn, MIGRATIONS)
+
+
+def migrate(conn: psycopg.Connection, folder: pathlib.Path) -> list[str]:
+    """Run each migrations/NNNN_name.sql once, in name order, each in a transaction with its record in schema_migration.
+    A migration that changes what stored data must hold also asks for the reload: it deletes the `loaded` markers of the stages
+    to fetch again and the `last_refresh` state, so the importer refreshes right after start. Otherwise stored data is kept.
+    Only the importer calls this, so there is one writer and no lock."""
+    done = {r["name"] for r in conn.execute("SELECT name FROM schema_migration").fetchall()}
+    applied = []
+    for path in sorted(folder.glob("*.sql")):
+        if path.name in done:
+            continue
+        with conn.transaction():
+            conn.execute(path.read_text())
+            conn.execute("INSERT INTO schema_migration (name) VALUES (%s)", (path.name,))
+        print("migration applied:", path.name, flush=True)
+        applied.append(path.name)
+    return applied
 
 
 class Store:
@@ -178,6 +201,88 @@ class Store:
         rows = self._q("SELECT * FROM game WHERE league = %s AND season = %s AND (home_id = %s OR away_id = %s) ORDER BY played_on, game_uuid",
                        (league, season, team_id, team_id))
         return [GameRecord(**{n: (str(r[n]) if n == "played_on" else r[n]) for n in names}) for r in rows]
+
+    # ---- search and the season and club pages (web)
+    def season_standings(self, league: str, season: str) -> list[dict]:
+        return self._q("SELECT * FROM standing WHERE league = %s AND season = %s ORDER BY rank", (league, season))
+
+    def season_champion(self, league: str, season: str) -> tuple[str, str] | None:
+        row = self._one("SELECT champion_id, champion_name FROM season WHERE league = %s AND name = %s", (league, season))
+        return (row["champion_id"], row["champion_name"]) if row and row["champion_id"] else None
+
+    def search_players(self) -> list[tuple]:
+        """(league, player uuid, name) of every player with a stored row (the players search finds)."""
+        rows = self._q("""SELECT DISTINCT league, player_uuid, player_name FROM (SELECT league, player_uuid, player_name FROM player_stat
+                          UNION SELECT league, player_uuid, player_name FROM goalie_stat) x WHERE player_uuid IS NOT NULL
+                          ORDER BY league, player_name""")
+        return [(r["league"], r["player_uuid"], r["player_name"]) for r in rows]
+
+    def search_teams(self) -> list[tuple]:
+        """(league, team id, latest name) of every club in a standings table."""
+        rows = self._q("SELECT DISTINCT ON (league, team_id) league, team_id, team_name FROM standing ORDER BY league, team_id, season DESC")
+        return [(r["league"], r["team_id"], r["team_name"]) for r in rows]
+
+    def search_seasons(self) -> list[tuple]:
+        return [(r["league"], r["name"]) for r in self._q("SELECT league, name FROM season ORDER BY league, name DESC")]
+
+    def champion_seasons(self, league: str, team_id: str) -> list[str]:
+        """The seasons a club won the SM final (set once the playoffs are closed), newest first."""
+        return [r["name"] for r in self._q("SELECT name FROM season WHERE league = %s AND champion_id = %s ORDER BY name DESC", (league, team_id))]
+
+    def team_uuid(self, team_id: str) -> str | None:
+        """The club key its player rows carry: the site's uuid, or the team id of a club only Swehockey knows (see club_keys)."""
+        row = self._one("SELECT COALESCE(team_uuid, team_id) AS club FROM team WHERE team_id = %s", (team_id,))
+        return row["club"] if row else None
+
+    # ---- club keys on rows the site did not give one (Swehockey rows: SDHL 2011/12-2015/16, SHL goalies 2000/01-2005/06)
+    def rows_without_club(self, league: str) -> list[tuple[str, str]]:
+        rows = self._q(f"""SELECT DISTINCT season, team_code FROM (SELECT league, season, team_code, team_uuid FROM {Skater.TABLE}
+                           UNION SELECT league, season, team_code, team_uuid FROM {Goalie.TABLE}) x
+                           WHERE league = %s AND team_uuid IS NULL ORDER BY season, team_code""", (league,))
+        return [(r["season"], r["team_code"]) for r in rows]
+
+    def code_clubs(self, league: str) -> dict[str, str]:
+        """{team code: club uuid} as the site's rows give them, the newest season's pairing for a code."""
+        rows = self._q(f"""SELECT DISTINCT ON (team_code) team_code, team_uuid FROM {Skater.TABLE}
+                           WHERE league = %s AND team_uuid IS NOT NULL ORDER BY team_code, season DESC""", (league,))
+        return {r["team_code"]: r["team_uuid"] for r in rows}
+
+    def club_keys(self) -> dict[str, str]:
+        # ponytail: a club without a site uuid is keyed by its team id (e.g. 'swe:Ormsta HC') in the team_uuid column
+        return {r["team_id"]: r["club"] for r in self._q("SELECT team_id, COALESCE(team_uuid, team_id) AS club FROM team")}
+
+    def set_row_club(self, league: str, season: str, team_code: str, key: str) -> None:
+        for table in (Skater.TABLE, Goalie.TABLE):
+            self.conn.execute(f"UPDATE {table} SET team_uuid = %s WHERE league = %s AND season = %s AND team_code = %s AND team_uuid IS NULL",
+                              (key, league, season, team_code))
+
+    # ---- team pages
+    def team_stats_loaded(self, league: str, season: str) -> bool:
+        return self._one(f"SELECT 1 FROM {TeamSeason.TABLE} WHERE league = %s AND season = %s LIMIT 1", (league, season)) is not None
+
+    def replace_team_seasons(self, league: str, season: str, rows: list[TeamSeason]) -> None:
+        with self.conn.transaction():
+            self.conn.execute(f"DELETE FROM {TeamSeason.TABLE} WHERE league = %s AND season = %s", (league, season))
+            for ts in rows:
+                self.conn.execute(TeamSeason.insert_sql(), (league,) + ts.values())
+
+    def roster(self, league: str, season: str, team_uuid: str) -> tuple[list[dict], list[dict]]:
+        """A club's regular-season skaters and goalies of one season (the rows of its players, by club uuid)."""
+        return tuple(self._q(f"SELECT * FROM {t} WHERE league = %s AND season = %s AND team_uuid = %s AND stage = 'regular' ORDER BY player_name",
+                             (league, season, team_uuid)) for t in (Skater.TABLE, Goalie.TABLE))
+
+    def roster_seasons(self, league: str, team_uuid: str) -> list[str]:
+        """Seasons in which a club has any player with a stored row, newest first."""
+        rows = self._q(f"""SELECT DISTINCT season FROM (SELECT league, season, team_uuid FROM {Skater.TABLE}
+                           UNION SELECT league, season, team_uuid FROM {Goalie.TABLE}) x
+                           WHERE league = %s AND team_uuid = %s ORDER BY season DESC""", (league, team_uuid))
+        return [r["season"] for r in rows]
+
+    def team_seasons(self, league: str, team_uuid: str) -> list[dict]:
+        return self._q(f"SELECT * FROM {TeamSeason.TABLE} WHERE league = %s AND team_uuid = %s ORDER BY season DESC", (league, team_uuid))
+
+    def team_standings(self, league: str, team_id: str) -> list[dict]:
+        return self._q("SELECT * FROM standing WHERE league = %s AND team_id = %s ORDER BY season DESC", (league, team_id))
 
     # ---- games, profiles and game logs (importer)
     def teams_missing_uuid(self) -> list[dict]:

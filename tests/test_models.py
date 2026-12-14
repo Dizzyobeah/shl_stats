@@ -2,7 +2,7 @@ import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import pytest
 
-from models import LEAGUES, Game, Goalie, SeasonCatalog, SeasonIds, Skater, Standing, mmss_to_seconds
+from models import LEAGUES, Game, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, mmss_to_seconds
 from swehockey import SweGoalie, SweSkater
 
 
@@ -46,7 +46,7 @@ def test_standing_from_api():
     x = {"info": {"code": " LHC ", "teamId": 3, "teamInfo": {"teamUuid": "u", "teamMedia": "http://logo"}}, "Rank": 1, "GP": 52, "W": 30,
          "OTW": 2, "L": 10, "OTL": 4, "G": 150, "GA": 100, "Points": 98}
     s = Standing.from_api(LEAGUES["shl"], x)
-    assert (s.team, s.team_id, s.logo, s.rank, s.pts) == ("LHC", "3", "http://logo", 1, 98)
+    assert (s.team, s.team_id, s.logo, s.rank, s.pts, s.team_uuid) == ("LHC", "3", "http://logo", 1, 98, "u")
 
 
 def test_stat_columns_come_from_the_fields():
@@ -79,3 +79,61 @@ def test_stats_from_swehockey_use_the_site_team_code():
 
 def test_mmss_to_seconds():
     assert mmss_to_seconds("18:58") == 1138 and mmss_to_seconds(None) is None and mmss_to_seconds("x") is None
+
+
+SRCSET = "https://cdn/p.png?w=160&s=a 160w,\nhttps://cdn/p.png?w=320&s=b 320w,\nhttps://cdn/p.png?w=1920&s=c 1920w"
+
+
+def test_player_profile_from_api_picks_a_320_wide_portrait():
+    x = {"uuid": "u", "fullName": "Oscar Lindberg", "birthDate": "1991-10-29", "nationality": "SE", "positionCode": "CE", "shoots": "-",
+         "height": {"value": 183, "format": "cm"}, "weight": {"value": 88, "format": "kg"}, "media": {"url": "https://cdn/p.png?w=1920&s=c", "srcset": SRCSET}}
+    p = PlayerProfile.from_api(x)
+    assert (p.player_uuid, p.full_name, p.position, p.height_cm, p.weight_kg) == ("u", "Oscar Lindberg", "CE", 183, 88)
+    assert p.photo_url == "https://cdn/p.png?w=320&s=b"
+
+
+def test_player_profile_without_portrait_or_measures():
+    p = PlayerProfile.from_api({"uuid": "u", "fullName": "Ann", "media": None})
+    assert p.photo_url is None and p.height_cm is None and p.birth_date is None
+    only = PlayerProfile.from_api({"uuid": "u", "fullName": "Ann", "media": {"url": "https://cdn/only.png", "srcset": ""}})
+    assert only.photo_url == "https://cdn/only.png"
+
+
+def test_game_record_from_site_joins_the_games_stats_row_by_id():
+    game = {"id": 7, "uuid": "g7", "homeTeamName": "Brynäs IF", "awayTeamName": None, "homeTeamUuid": "h", "awayTeamUuid": "a", "homeTeamResult": 3, "awayTeamResult": 4}
+    row = {"DateTime": "2026-12-05", "GameScore": {"homeScore": 3, "awayScore": 4, "decidedIn": "OT"}, "Venue": "Arena", "Attendance": 8250, "info": {"gameId": 7}}
+    r = GameRecord.from_site(game, row)
+    assert (r.game_uuid, r.played_on, r.home_name, r.away_name, r.home_uuid, r.decided_in, r.venue, r.attendance) == ("g7", "2026-12-05", "Brynäs IF", None, "h", "ot", "Arena", 8250)
+    assert (r.home_goals, r.away_goals, r.home_id, r.away_id) == (3, 4, None, None)
+    assert GameRecord.from_site(game, {**row, "GameScore": {"homeScore": 3, "awayScore": 4, "decidedIn": ""}}).decided_in is None
+
+
+def test_game_record_result_for_a_team():
+    r = GameRecord("g", "2026-01-01", home_goals=3, away_goals=2, home_id="A", away_id="B", decided_in="ot")
+    assert (r.result_for("A"), r.result_for("B")) == ("OTW", "OTL") and r.opponent_of("A") == "B" and r.is_home("A") and not r.is_home("B")
+    assert GameRecord("g", "d", home_goals=1, away_goals=2, home_id="A", away_id="B").result_for("A") == "L"
+    assert GameRecord("g", "d", home_goals=2, away_goals=1, home_id="A", away_id="B", decided_in="so").result_for("A") == "SOW"
+
+
+LOG = {"Date": "2026-12-05", "Series": [{"language": "sv", "translation": "Grundserie"}, {"language": "en", "translation": "Regular season"}],
+       "HomeTeam": "Skellefteå", "GuestTeam": "Frölunda ", "G": 0, "A": 1, "TP": 1, "PlusMinus": 1, "PIM": 0, "PPG": 0, "SHG": 0, "GWG": 0, "SOG": 4, "HITS": 2, "TOI": "23:28"}
+
+
+def test_skater_game_from_log_row():
+    g = SkaterGame.from_log("u", LOG)
+    assert (g.player_uuid, g.played_on, g.home_team, g.away_team, g.stage, g.series) == ("u", "2026-12-05", "Skellefteå", "Frölunda", "regular", "Regular season")
+    assert (g.g, g.a, g.tp, g.plus_minus, g.sog, g.hits, g.toi_seconds) == (0, 1, 1, 1, 4, 2, 1408)
+    po = {**LOG, "Series": [{"language": "en", "translation": "Playoff"}]}
+    assert SkaterGame.from_log("u", po).stage == "playoffs"
+
+
+def test_goalie_game_from_log_row():
+    row = {**LOG, "GP": 1, "GPI": 1, "GS": 1, "W": 0, "T": 0, "L": 1, "SO": 0, "GA": 3, "GAA": "3.10", "SOGA": 32, "SVS": 29, "SVSPerc": "90.63"}
+    g = GoalieGame.from_log("u", row)
+    assert (g.gs, g.ga, g.soga, g.svs, g.gaa, g.svs_pct, g.l) == (1, 3, 32, 29, 3.1, 90.63, 1)
+
+
+def test_game_log_rows_carry_their_own_stage_so_only_league_and_season_prefix_the_insert():
+    assert SkaterGame.insert_sql().startswith("INSERT INTO skater_game (league, season, player_uuid, played_on, home_team, away_team, stage, series,")
+    assert GameRecord.insert_sql().startswith("INSERT INTO game (league, season, stage, game_uuid, played_on,")
+    assert Skater.insert_sql().startswith("INSERT INTO player_stat (league, season, stage, player_name")

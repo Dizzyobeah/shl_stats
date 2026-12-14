@@ -11,7 +11,7 @@ from typing import Callable
 
 import requests
 
-from models import Game, Standing
+from models import Game, GameRecord, Standing
 from playoff import Playoff
 
 BASE = "https://stats.swehockey.se"
@@ -97,6 +97,9 @@ class Swehockey:
 
     def players(self, series: int) -> tuple[list[SweSkater], list[SweGoalie]]:
         return players_by_team(self.get(f"/Teams/Info/PlayersByTeam/{series}"))
+
+    def schedule(self, series: int) -> list[GameRecord]:
+        return schedule(self.get(f"/ScheduleAndResults/Schedule/{series}"))
 
 
 def _text(s: str) -> str:
@@ -264,6 +267,27 @@ def games(page: str) -> list[Game]:
     text = re.sub(r"\s+", " ", "|".join(_text(c) for c in re.split(r"<[^>]+>", page) if c.strip()))
     return [Game(d, h.strip(), a.strip(), int(x), int(y))
             for d, h, a, x, y in re.findall(r"(?:^|\|)(\d{4}-\d\d-\d\d)\|(?:[^|]*\|)?([^|]+?) - ([^|]+?)\|(\d+) - (\d+)(?=\||$)", text)]
+
+
+def schedule(page: str) -> list[GameRecord]:
+    """The played games of a series' 'Schedule' page: one table row per game with date (and time), 'Home - Away' (playoff rows add
+    the round after a line break), the result linked to /Game/Events/<id>, period scores, attendance and venue. The clubs are left
+    unresolved (home_id/away_id None)."""
+    out = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
+        game_id = re.search(r"/Game/Events/(\d+)", tr)
+        raw = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)
+        cells = [_text(c) for c in raw]
+        date = next((m[1] for c in cells if (m := re.match(r"(\d{4}-\d\d-\d\d)( \d\d:\d\d)?$", c))), None)
+        score = next((m for c in cells if (m := re.fullmatch(r"(\d+) - (\d+)", c))), None)
+        i = next((i for i, c in enumerate(raw) if re.search(r"\S - \S", _text(re.split(r"<br", c)[0])) and not re.fullmatch(r"\d+ - \d+", cells[i])), None)
+        if not (game_id and score and date and i is not None):
+            continue  # a game not played yet has no result link
+        home, _, away = _text(re.split(r"<br", raw[i])[0]).partition(" - ")
+        tail = cells[i + 2:]  # period scores, attendance, venue
+        out.append(GameRecord(f"swe:{game_id[1]}", date, home_name=home.strip(), away_name=away.strip(), home_goals=int(score[1]),
+                              away_goals=int(score[2]), venue=(tail[-1] or None) if tail else None, attendance=next((int(c) for c in tail if c.isdigit()), None)))
+    return out
 
 
 def final(page: str) -> tuple[str, str] | None:

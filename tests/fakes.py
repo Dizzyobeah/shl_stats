@@ -5,7 +5,7 @@ from contextlib import contextmanager
 class Resp:
     def __init__(self, data=None, text="", status=200, content=b""):
         self.data, self.text, self.status, self.content = data, text, status, content
-        self.ok = status < 400
+        self.ok, self.status_code = status < 400, status
 
     def json(self):
         return self.data

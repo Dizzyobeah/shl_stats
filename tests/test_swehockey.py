@@ -1,7 +1,7 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import swehockey
-from models import Standing
+from models import GameRecord, Standing
 from swehockey import GoalieMatcher, SweGoalie, SweSkater, TeamCodes
 
 row = lambda *cells: "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
@@ -68,3 +68,20 @@ def test_names_and_codes():
     assert swehockey.series_ids([("0", "-- select --"), ("/ScheduleAndResults/Overview/12267", "Play Out SHL"),
                                  ("/ScheduleAndResults/Overview/12266", "SM slutspel"), ("/ScheduleAndResults/Overview/11450", "SHL")]) \
         == {"regular": 11450, "playoff": 12266}
+
+
+def test_schedule_reads_played_games_with_venue_and_attendance():
+    played = ('<tr><td class="d-none">2026-10-08</td><td><bold>2026-10-08</bold><br />19:00</td><td><span title="80001021">19:00</span></td>'
+              '<td>MoDo Hockey - Djurgårdens IF</td><td><a href="javascript:openonlinewindow(\'/Game/Events/1110711\',\'\')">2 - 5</a></td>'
+              '<td> (0-2, 2-1, 0-2) </td><td style="text-align: right">176</td><td>Hägglunds Arena </td></tr>')
+    upcoming = '<tr><td>2026-10-09</td><td>18:00</td><td>Brynäs IF - SDE HF</td><td> </td><td> </td><td> </td><td>Monitor ERP Arena</td></tr>'
+    games = swehockey.schedule("<table>" + row("Date", "Time") + played + upcoming + "</table>")
+    assert games == [GameRecord("swe:1110711", "2026-10-08", home_name="MoDo Hockey", away_name="Djurgårdens IF", home_goals=2, away_goals=5,
+                                venue="Hägglunds Arena", attendance=176)]
+
+
+def test_schedule_reads_the_older_layout_with_time_in_the_date_cell_and_a_round_label():
+    tr = ('<tr><td>1</td><td><span title="80002001">2018-03-14 14:00</span></td><td>Brynäs IF - Luleå HF<br /><i>Kvartsfinal 1</i></td>'
+          '<td><a href="javascript:openonlinewindow(\'/Game/Events/390781\',\'\')">1&#160;-&#160;8</a></td><td> (1-3, 0-3, 0-2) </td><td>201</td><td>Gavlerinken Arena</td></tr>')
+    assert swehockey.schedule("<table>" + tr + "</table>") == [GameRecord("swe:390781", "2018-03-14", home_name="Brynäs IF", away_name="Luleå HF", home_goals=1,
+                                                                        away_goals=8, venue="Gavlerinken Arena", attendance=201)]

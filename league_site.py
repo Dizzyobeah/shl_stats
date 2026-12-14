@@ -4,7 +4,7 @@ import re
 
 import requests
 
-from models import Game, Goalie, League, SeasonCatalog, SeasonIds, Skater, Standing
+from models import Game, GameRecord, Goalie, GoalieGame, League, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing
 
 HEADERS = {"User-Agent": "hockey-stats/0.1"}
 STANDINGS_PAGE = "https://www.shl.se/game-stats/standings/standings"
@@ -59,11 +59,38 @@ class LeagueSite:
     def goalies(self, ssgt: str, state: str) -> list[Goalie]:
         return [Goalie.from_api(self.league, x) for x in self.summary("goalkeepers_summary", ssgt, state)]
 
-    def games(self, ssgt: str) -> list[Game]:
-        """Played games of one season and game type from the site's games module."""
+    def _games_module(self, ssgt: str) -> dict:
         data = self._get(f"{self.league.api}/stats-info/games_games", 60, params={
             "ssgtUuid": ssgt, "moduleType": "games", "count": 5000, "provider": self.league.provider, "state": "closed"}).json()
-        return [Game.from_site(g) for g in (data[0]["games"].values() if data else []) if g.get("played")]
+        return data[0] if data else {"games": {}, "stats": []}
+
+    def games(self, ssgt: str) -> list[Game]:
+        """Played games of one season and game type from the site's games module."""
+        return [Game.from_site(g) for g in self._games_module(ssgt)["games"].values() if g.get("played")]
+
+    def game_records(self, ssgt: str) -> list[GameRecord]:
+        """The same games with venue, attendance and how they were decided (the clubs still by uuid)."""
+        module = self._games_module(ssgt)
+        rows = {r["info"]["gameId"]: r for r in module["stats"]}
+        return [GameRecord.from_site(g, rows[g["id"]]) for g in module["games"].values() if g.get("played") and g["id"] in rows]
+
+    def profile(self, uuid: str) -> PlayerProfile | None:
+        """A player's bio and portrait; None for a player the site has no page for."""
+        try:
+            return PlayerProfile.from_api(self._get(f"{self.league.api}/athlete/profile-page", params={
+                "athleteUuid": uuid, "playerUuid": uuid, "provider": self.league.provider}).json())
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                return None
+            raise
+
+    def game_log(self, uuid: str, season: str) -> list[SkaterGame] | list[GoalieGame]:
+        """One player's game-by-game lines for a season ('2025/2026'), regular season and playoffs. A goalie's log has other columns."""
+        data = self._get(f"{self.league.api}/athlete/playerProfile_seasonGameLog", params={
+            "athleteUuid": uuid, "playerUuid": uuid, "provider": self.league.provider, "season": season[:4]}).json()
+        page = data[0] if data else {}
+        kind = GoalieGame if "GPI" in {c["name"] for c in page.get("dataColumns", [])} else SkaterGame
+        return [kind.from_log(uuid, row) for row in page.get("stats", [])]
 
     def layout_seasons(self) -> list[SeasonIds]:
         """Seasons (regular and playoff ids) from the API's layout-info (SDHL has no standings page to parse)."""

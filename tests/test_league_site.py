@@ -5,7 +5,7 @@ import requests
 
 from fakes import FakeHttp, Resp
 from league_site import LeagueSite, parse_seasons
-from models import LEAGUES, Game, SeasonIds, Skater, Standing
+from models import LEAGUES, Game, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing
 
 STANDING = {"info": {"code": "LHC", "teamId": 3, "teamInfo": {"teamUuid": "u", "teamMedia": None}}, "Rank": 1, "GP": 1, "W": 1, "OTW": 0, "L": 0,
             "OTL": 0, "G": 3, "GA": 1, "Points": 3}
@@ -21,7 +21,7 @@ def test_parse_seasons():
 
 def test_standings_parse_and_empty_season():
     shl = LeagueSite(LEAGUES["shl"], FakeHttp(Resp({"leagueStandings": [STANDING]}), Resp([])))
-    assert shl.standings("ssgt") == [Standing("LHC", "3", 1, 1, 1, 0, 0, 0, 3, 1, 3, None)]
+    assert shl.standings("ssgt") == [Standing("LHC", "3", 1, 1, 1, 0, 0, 0, 3, 1, 3, None, "u")]
     assert shl.standings("2014") == []  # SDHL 2014/15 answers with []
     url, kw = shl.http.calls[0]
     assert url == "https://www.shl.se/api/statistics-v2/league-standings" and kw["params"] == {"ssgtUuid": "ssgt"}
@@ -63,3 +63,44 @@ def test_discover_shl_needs_the_season_in_progress_and_sdhl_uses_layout():
         LeagueSite(LEAGUES["shl"], FakeHttp()).discover(None)
     data = [{"provider": "impleo", "originalSeasonSeriesGameTypeTeams": []}]
     assert LeagueSite(LEAGUES["sdhl"], FakeHttp(Resp(data))).discover(None) == []
+
+
+def test_game_records_join_each_game_to_its_stats_row():
+    g = lambda i, played: {"id": i, "uuid": f"g{i}", "played": played, "homeTeamName": "A", "awayTeamName": "B", "homeTeamResult": 1, "awayTeamResult": 0,
+                           "homeTeamUuid": "ha", "awayTeamUuid": "hb"}
+    st = lambda i: {"DateTime": "2026-01-0%d" % i, "GameScore": {"decidedIn": "SO"}, "Venue": "V", "Attendance": 10, "info": {"gameId": i}}
+    http = FakeHttp(Resp([{"games": {"x": g(1, True), "y": g(2, False)}, "stats": [st(1), st(2)]}]))
+    recs = LeagueSite(LEAGUES["shl"], http).game_records("s")
+    assert [r.game_uuid for r in recs] == ["g1"] and recs[0].played_on == "2026-01-01" and recs[0].decided_in == "so" and recs[0].home_uuid == "ha"
+    assert http.calls[0][1]["params"]["state"] == "closed"
+
+
+PROFILE = {"uuid": "u", "fullName": "Ann", "positionCode": "CE", "media": {"url": "https://cdn/x.png", "srcset": ""}}
+
+
+def test_profile_and_missing_profile():
+    http = FakeHttp(Resp(PROFILE), Resp(status=404))
+    site = LeagueSite(LEAGUES["shl"], http)
+    assert site.profile("u") == PlayerProfile("u", "Ann", position="CE", photo_url="https://cdn/x.png")
+    assert http.calls[0][0].endswith("/athlete/profile-page") and http.calls[0][1]["params"] == {"athleteUuid": "u", "playerUuid": "u", "provider": "statnet"}
+    assert site.profile("gone") is None
+
+
+def _row(**extra):
+    return {"Date": "2026-12-05", "Series": [{"language": "en", "translation": "Regular season"}], "HomeTeam": "A", "GuestTeam": "B", **extra}
+
+
+SKATER_COLS = [{"name": n} for n in ("Date", "Series", "HomeTeam", "GuestTeam", "G", "A", "TP", "PlusMinus", "PIM", "PPG", "SHG", "GWG", "SOG", "HITS", "TOI")]
+SKATER_ROW = _row(G=1, A=0, TP=1, PlusMinus=0, PIM=2, PPG=0, SHG=0, GWG=0, SOG=3, HITS=1, TOI="10:00")
+
+
+def test_game_log_of_a_skater_and_of_a_goalie_and_of_nothing():
+    goalie_cols = [{"name": n} for n in ("Date", "GP", "GPI", "GS")]
+    goalie_row = _row(GP=1, GPI=1, GS=1, W=1, T=0, L=0, SO=0, GA=1, GAA="1.00", SOGA=20, SVS=19, SVSPerc="95.00")
+    http = FakeHttp(Resp([{"dataColumns": SKATER_COLS, "stats": [SKATER_ROW]}]), Resp([{"dataColumns": goalie_cols, "stats": [goalie_row]}]),
+                    Resp([{"dataColumns": [], "totalCount": 0}]), Resp([]))
+    site = LeagueSite(LEAGUES["shl"], http)
+    assert site.game_log("u", "2025/2026") == [SkaterGame.from_log("u", SKATER_ROW)]
+    assert site.game_log("g", "2025/2026") == [GoalieGame.from_log("g", goalie_row)]
+    assert site.game_log("n", "2025/2026") == [] and site.game_log("m", "2025/2026") == []
+    assert http.calls[0][1]["params"] == {"athleteUuid": "u", "playerUuid": "u", "provider": "statnet", "season": "2025"}

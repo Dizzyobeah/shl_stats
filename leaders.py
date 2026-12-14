@@ -26,8 +26,10 @@ class LeaderPage:
             st.stop()
         season = ui.store().active_season(league) if self.spec.current else None
         st.caption(self.spec.caption(league, stage, season))
-        df = self.spec.table(self.careers(league, season, stage)).frame()
+        df = self.spec.table(self.careers(league, season, stage), league, ui.store().photos(league)).frame()
         if df.empty:
             st.info("No games recorded yet.")
             return
-        st.dataframe(df.head(500), hide_index=True, width="stretch", height=700, column_config={"Spelare": st.column_config.TextColumn(width="medium")})
+        st.dataframe(df.head(500), hide_index=True, width="stretch", height=700, column_config={
+            "Spelare": st.column_config.TextColumn(width="medium"), "Foto": st.column_config.ImageColumn(width="small"),
+            "Profil": st.column_config.LinkColumn(display_text="Öppna", width="small")})

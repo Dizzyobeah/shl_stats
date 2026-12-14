@@ -8,13 +8,14 @@ import re
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
+from typing import Iterator
 
 import requests
 
 import db
 from counts import TeamMatcher
 from league_site import HEADERS, LeagueSite
-from models import LEAGUES, Goalie, Skater, Standing
+from models import LEAGUES, GameRecord, Goalie, Skater, Standing
 from playoff import Playoff
 from swehockey import GoalieMatcher, Swehockey, TeamCodes, mark_ranked
 
@@ -35,6 +36,12 @@ def brand_colour(svg: str) -> str:
         if s > 0.35 and 0.15 < l < 0.8:
             c["#" + h.lower()] += s * (1 - abs(l - 0.4))  # favour strong, mid-dark colours over pale tints
     return c.most_common(1)[0][0] if c else GREY
+
+
+def stages(season: dict) -> Iterator[tuple[str, str | None, str, int | None]]:
+    """A season's two stages as (stage, league-site id, state, Swehockey series id)."""
+    yield "regular", season["ssgt"], season["state"], season["swe_regular"]
+    yield "playoffs", season["playoff_ssgt"], season["playoff_state"] or season["state"], season["swe_playoff"]
 
 
 @dataclass(frozen=True)
@@ -210,8 +217,7 @@ class Importer:
         codes = {league: TeamCodes() for league in LEAGUES}
         for s in self.store.seasons():
             league, name = s["league"], s["name"]
-            for stage, ssgt, state, series in (("regular", s["ssgt"], s["state"], s["swe_regular"]),
-                                               ("playoffs", s["playoff_ssgt"], s["playoff_state"] or s["state"], s["swe_playoff"])):
+            for stage, ssgt, state, series in stages(s):
                 for kind in (Skater, Goalie):
                     if not ssgt or (self.store.stat_count(kind, league, name, stage) and state == "closed"):
                         continue
@@ -235,6 +241,80 @@ class Importer:
                 continue
             self.store.set_champion(league, name, tid, teams[tid])
             print(league, name, "champion", teams[tid], flush=True)
+
+    # ---- games, profiles and game logs
+    def fill_team_uuids(self) -> None:
+        """Clubs stored before the uuid column existed get theirs from their seasons' standings (newest first, until none lacks one)."""
+        tried: set[tuple[str, str]] = set()
+        while True:
+            todo = [r for r in self.store.teams_missing_uuid() if (r["league"], r["season"]) not in tried]
+            if not todo:
+                return
+            r = todo[0]
+            tried.add((r["league"], r["season"]))
+            try:
+                self.store.save_standings(r["league"], r["season"], self.sites[r["league"]].standings(r["ssgt"]))
+            except requests.RequestException as e:
+                print(r["league"], r["season"], "team uuids skipped:", repr(e), flush=True)
+            time.sleep(self.pause)
+
+    def season_games(self, league: str, season: str, ssgt: str | None, series: int | None, uuids: dict[str, str]) -> list[GameRecord]:
+        """A season stage's games with the clubs resolved to team ids: from the league site's games module by club uuid where it
+        has one (SHL), else from Swehockey's schedule by club name (SDHL)."""
+        if self.sites[league].league.has_games and ssgt:
+            return [replace(g, home_id=uuids.get(g.home_uuid), away_id=uuids.get(g.away_uuid)) for g in self.sites[league].game_records(ssgt)]
+        if series:
+            matcher = TeamMatcher(self.store.league_teams(league, season))
+            return [replace(g, home_id=matcher.match(g.home_name), away_id=matcher.match(g.away_name)) for g in self.swe.schedule(series)]
+        return []
+
+    def import_games(self) -> None:
+        """Every game of each season and stage; closed ones already stored are final, the rest is replaced."""
+        uuids = self.store.team_ids_by_uuid()
+        for s in self.store.seasons():
+            league, name = s["league"], s["name"]
+            for stage, ssgt, state, series in stages(s):
+                if self.store.stat_count(GameRecord, league, name, stage) and state == "closed":
+                    continue
+                try:
+                    games = self.season_games(league, name, ssgt, series, uuids)
+                except requests.RequestException as e:
+                    print(league, name, stage, "games skipped:", repr(e), flush=True)
+                    continue
+                if games:
+                    self.store.replace_stats(GameRecord, league, name, stage, games)
+                    print(league, name, stage, len(games), "games", flush=True)
+                time.sleep(self.pause)
+
+    def import_profiles(self) -> None:
+        """Bio and portrait for every player with a uuid that has none stored yet. ponytail: a player the site has no page for
+        is asked again on every run; add a 'checked' marker if that gets slow."""
+        for league, site in self.sites.items():
+            for uuid in self.store.missing_profile_ids(league):
+                try:
+                    profile = site.profile(uuid)
+                except requests.RequestException as e:
+                    print(league, uuid, "profile skipped:", repr(e), flush=True)
+                    continue
+                if profile:
+                    self.store.save_profile(league, profile)
+                time.sleep(self.pause)
+
+    def import_game_logs(self) -> None:
+        """Game-by-game lines per player and season (leagues whose site serves them): stored once for closed seasons, re-fetched
+        while the season is active. ponytail: one request per player and season, so the first run takes hours."""
+        for s in self.store.seasons():
+            league, name, site = s["league"], s["name"], self.sites[s["league"]]
+            if not site.league.has_game_logs:
+                continue
+            for uuid in self.store.players_to_log(league, name, refetch=s["state"] == "active"):
+                try:
+                    games = site.game_log(uuid, name)
+                except requests.RequestException as e:
+                    print(league, name, uuid, "game log skipped:", repr(e), flush=True)
+                    continue
+                self.store.replace_game_log(league, name, uuid, games)
+                time.sleep(self.pause)
 
     # ---- runs
     def sync(self) -> None:
@@ -269,6 +349,10 @@ class Importer:
         self.fetch_logos()
         self.refresh_summaries()
         self.update_champions()
+        self.fill_team_uuids()
+        self.import_games()
+        self.import_profiles()
+        self.import_game_logs()
 
     def run(self) -> None:
         while True:  # one failed run must not stop the container: log it and try again later

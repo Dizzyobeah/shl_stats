@@ -1,7 +1,11 @@
 import sys, pathlib
+
+import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
-from views import THEMES, GoalieTable, LeaderSpec, SkaterTable, Theme, TitleChart
+from models import GameRecord, GoalieGame, SkaterGame
+from counts import SkaterBook
+from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, Theme, TitleChart
 
 
 def test_theme_css_exposes_every_token_as_a_variable():
@@ -52,3 +56,61 @@ def test_title_chart_bars_scale_to_the_leader_and_carry_team_colours():
 def test_title_chart_unknown_team_gets_grey_and_names_are_escaped():
     html = TitleChart([Title("9", "A&B", ["s"])], {}, THEMES["dark"]).html()
     assert "background:#888" in html and "A&amp;B" in html
+
+
+def test_leader_table_adds_portrait_and_profile_link_when_given_a_league():
+    ann = SkaterCareer("Ann", ["AAA"], gp=1, tp=1, uuid="u1", rank=1)
+    bob = SkaterCareer("Bob", ["AAA"], gp=1, tp=0, uuid=None, rank=2)
+    df = SkaterTable([ann, bob], league="shl", photos={"u1": "http://p/1.png"}).frame()
+    assert list(df.columns)[:4] == ["Rank", "Foto", "Spelare", "Profil"]
+    assert df.loc[0, "Foto"] == "http://p/1.png" and df.loc[0, "Profil"] == "/player?league=shl&id=u1"
+    assert df.loc[1, "Foto"] == "" and df.loc[1, "Profil"] == ""  # blank, not "None"
+    assert "Foto" not in SkaterTable([ann]).frame().columns
+
+
+SEASON_ROW = {"season": "2024/2025", "stage": "playoffs", "team_code": "SAIK", "gp": 5, "g": 1, "a": 2, "tp": 3, "pim": 0, "plus_minus": 1, "sog": 9, "toi_seconds": 1200,
+              "gpi": 5, "svs": 90, "ga": 10, "w": 3, "l": 2, "so": 1, "mip_seconds": 3000, "valid_ranking": True, "t": 0}
+
+
+def test_season_lines_name_the_stage_and_format_time():
+    df = SkaterSeasons([SEASON_ROW]).frame()
+    assert list(df.loc[0, ["Säsong", "Serie", "Lag", "GP", "TP", "TOI/GP"]]) == ["2024/2025", "Playoff", "SAIK", 5, 3, "20:00"]
+    g = GoalieSeasons([SEASON_ROW]).frame()
+    assert (g.loc[0, "SVS%"], g.loc[0, "MIP"]) == (90.0, "50:00")
+
+
+def test_game_log_lines_show_the_match_and_time_on_ice():
+    row = {"played_on": "2026-12-05", "home_team": "Skellefteå", "away_team": "Frölunda", "series": "Regular season", "g": 1, "a": 0, "tp": 1,
+           "plus_minus": 1, "pim": 0, "sog": 4, "hits": 2, "toi_seconds": 1408}
+    df = SkaterGames([row]).frame()
+    assert list(df.loc[0, ["Datum", "Match", "G", "TOI"]]) == ["2026-12-05", "Skellefteå - Frölunda", 1, "23:28"]
+    goalie = {**row, "gs": 1, "ga": 3, "soga": 32, "svs": 29, "gaa": 3.1, "svs_pct": 90.63, "gpi": 1, "w": 0, "l": 1, "so": 0}
+    assert list(GoalieGames([goalie]).frame().loc[0, ["SOGA", "SVS%"]]) == [32, 90.63]
+
+
+def test_team_games_show_opponent_venue_and_result_from_the_teams_side():
+    g = GameRecord("g", "2026-01-01", "A", "B", home_goals=3, away_goals=2, decided_in="ot", venue="Arena", attendance=8000)
+    df = TeamGames([g], "B", {"A": "Alpha", "B": "Beta"}).frame()
+    assert list(df.loc[0]) == ["2026-01-01", "Borta", "Alpha", "2-3", "OTL", "Arena", 8000]
+    assert list(df.columns) == ["Datum", "H/B", "Motstånd", "Resultat", "Utfall", "Arena", "Publik"]
+
+
+PLAYER = {"full_name": "Tobias Normann", "position": "GK", "birth_date": "2001-08-03", "nationality": "NO", "height_cm": 184, "weight_kg": 85}
+
+
+def test_player_with_goalie_rows_is_a_goalie_even_if_the_skater_table_lists_him_too():
+    skater = {**SEASON_ROW, "stage": "regular", "player_name": "T", "player_uuid": "u", "tp": 0}
+    goalie = {**SEASON_ROW, "stage": "regular", "player_name": "T", "player_uuid": "u", "season": "2025/2026"}
+    view = PlayerView(PLAYER, [skater], [goalie])
+    assert view.goalie and view.log_kind is GoalieGame
+    assert "SVS%" in view.seasons().columns and "TOI/GP" not in view.seasons().columns
+    assert view.bio() == "GK · född 2001-08-03 · NO · 184 cm · 85 kg"
+
+
+def test_skater_view_and_its_game_log_kind():
+    full = {k: 1 for k in SkaterBook.SUMMED}
+    view = PlayerView(None, [{**full, "season": "2024/2025", "stage": "regular", "player_name": "Ann", "player_uuid": "u", "team_code": "AAA", "toi_seconds": None}], [], [{"season": "2024/2025"}, {"season": "2023/2024"}])
+    assert not view.goalie and view.log_kind is SkaterGame and view.name == "Ann" and view.bio() == ""
+    assert list(view.career("regular").columns)[:2] == ["LAG", "GP"]
+    assert view.career("playoffs").empty
+    assert view.seasons_list() == ["2024/2025", "2023/2024"]

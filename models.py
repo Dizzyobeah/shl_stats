@@ -2,7 +2,8 @@
 access here, so every class is unit-testable. Insert SQL for the stat rows is generated from the dataclass fields."""
 from __future__ import annotations
 
-from dataclasses import dataclass, fields, replace
+import re
+from dataclasses import dataclass, field, fields, replace
 from typing import ClassVar
 
 
@@ -21,6 +22,7 @@ class League:
     min_seasons: int      # fewer parsed seasons than this means the page layout probably changed
     has_games: bool       # impleo has no games module
     has_hits: bool        # SDHL's feed reports zero hits and blocked shots for everyone, so they are stored as NULL
+    has_game_logs: bool   # sdhl.se serves player profiles but empty game logs
 
     @property
     def api(self) -> str:
@@ -33,8 +35,8 @@ class League:
 
 
 LEAGUES = {
-    "shl": League("shl", "https://www.shl.se", "statnet", "SHL", 40, True, True),
-    "sdhl": League("sdhl", "https://www.sdhl.se", "impleo", "SDHL", 10, False, False),
+    "shl": League("shl", "https://www.shl.se", "statnet", "SHL", 40, True, True, True),
+    "sdhl": League("sdhl", "https://www.sdhl.se", "impleo", "SDHL", 10, False, False, False),
 }
 
 
@@ -105,11 +107,13 @@ class Standing:
     ga: int | None = None
     pts: int | None = None
     logo: str | None = None
+    team_uuid: str | None = None  # the id the games module uses for the club
 
     @classmethod
     def from_api(cls, league: League, x: dict) -> Standing:
-        return cls(x["info"]["code"].strip(), league.club_id(x["info"]), x["Rank"], x["GP"], x["W"], x["OTW"], x["L"], x["OTL"],
-                   x["G"], x["GA"], x["Points"], x["info"]["teamInfo"].get("teamMedia"))
+        info = x["info"]
+        return cls(info["code"].strip(), league.club_id(info), x["Rank"], x["GP"], x["W"], x["OTW"], x["L"], x["OTL"],
+                   x["G"], x["GA"], x["Points"], info["teamInfo"].get("teamMedia"), info["teamInfo"].get("teamUuid"))
 
 
 def _team(x: dict) -> str:
@@ -117,19 +121,22 @@ def _team(x: dict) -> str:
 
 
 class _Stat:
-    """Base of the stat row dataclasses: the column list and the INSERT come from the fields, so a new stat is one line."""
+    """Base of the row dataclasses stored per league and season: the column list and the INSERT come from the fields (a field
+    with metadata skip=True is only passed around, not stored), so a new stat is one line. PREFIX names the key columns the
+    caller supplies; game-log rows carry their own stage, so only league and season come from the caller."""
     TABLE: ClassVar[str]
+    PREFIX: ClassVar[tuple[str, ...]] = ("league", "season", "stage")
 
     @classmethod
     def columns(cls) -> tuple[str, ...]:
-        return tuple(f.name for f in fields(cls))  # type: ignore[arg-type]
+        return tuple(f.name for f in fields(cls) if not f.metadata.get("skip"))  # type: ignore[arg-type]
 
     def values(self) -> tuple:
         return tuple(getattr(self, c) for c in self.columns())
 
     @classmethod
     def insert_sql(cls) -> str:
-        cols = ("league", "season", "stage") + cls.columns()
+        cols = cls.PREFIX + cls.columns()
         return f"INSERT INTO {cls.TABLE} ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT DO NOTHING"
 
 
@@ -194,3 +201,150 @@ class Goalie(_Stat):
     def from_swehockey(cls, x, team_code: str) -> Goalie:
         """From a swehockey.SweGoalie (it has no ties column)."""
         return cls(x.name, team_code, None, x.gp, x.gpi, x.svs, x.ga, x.w, None, x.l, x.so, x.mip, x.ranked)
+
+
+def _int_value(x: dict | None) -> int | None:
+    return x.get("value") if x else None
+
+
+@dataclass(frozen=True)
+class PlayerProfile:
+    """A player's bio and portrait from the league site's profile page (one row per player and league)."""
+    player_uuid: str
+    full_name: str
+    birth_date: str | None = None
+    nationality: str | None = None
+    position: str | None = None
+    shoots: str | None = None
+    height_cm: int | None = None
+    weight_kg: int | None = None
+    photo_url: str | None = None
+
+    @staticmethod
+    def _photo(media: dict | None, width: int = 320) -> str | None:
+        """The portrait about `width` px wide (the site offers 160 to 1920): the narrowest one that is wide enough, else the widest."""
+        if not media:
+            return None
+        sizes = sorted((int(w), url) for url, w in re.findall(r"(\S+)\s+(\d+)w", media.get("srcset") or ""))
+        return next((u for w, u in sizes if w >= width), sizes[-1][1] if sizes else media.get("url") or None)
+
+    @classmethod
+    def from_api(cls, x: dict) -> PlayerProfile:
+        return cls(x["uuid"], x["fullName"], x.get("birthDate"), x.get("nationality"), x.get("positionCode"), x.get("shoots"),
+                   _int_value(x.get("height")), _int_value(x.get("weight")), cls._photo(x.get("media")))
+
+
+@dataclass(frozen=True)
+class GameRecord(_Stat):
+    """One game of a season and stage. The league site names clubs by uuid (home_uuid/away_uuid, passed around only); the
+    importer resolves them to our team ids (home_id/away_id)."""
+    TABLE: ClassVar[str] = "game"
+    game_uuid: str
+    played_on: str
+    home_id: str | None = None
+    away_id: str | None = None
+    home_name: str | None = None
+    away_name: str | None = None
+    home_goals: int | None = None
+    away_goals: int | None = None
+    decided_in: str | None = None      # 'ot' (overtime), 'so' (shootout), 'wo' (walkover) or None
+    venue: str | None = None
+    attendance: int | None = None
+    home_uuid: str | None = field(default=None, metadata={"skip": True})
+    away_uuid: str | None = field(default=None, metadata={"skip": True})
+
+    @classmethod
+    def from_site(cls, game: dict, row: dict) -> GameRecord:
+        """From a games_games `games` entry and the `stats` row with the same game id (it has the local date, venue and attendance)."""
+        score = row.get("GameScore") or {}
+        return cls(game["uuid"], row["DateTime"][:10], None, None, game.get("homeTeamName"), game.get("awayTeamName"),
+                   game.get("homeTeamResult"), game.get("awayTeamResult"), (score.get("decidedIn") or "").lower() or None,
+                   row.get("Venue"), row.get("Attendance"), game.get("homeTeamUuid"), game.get("awayTeamUuid"))
+
+    def is_home(self, team_id: str) -> bool:
+        return team_id == self.home_id
+
+    def opponent_of(self, team_id: str) -> str | None:
+        return self.away_id if self.is_home(team_id) else self.home_id
+
+    def result_for(self, team_id: str) -> str:
+        """W/L/T, with the way an extra-time game was decided: OTW/OTL (overtime), SOW/SOL (penalty shots)."""
+        gf, ga = (self.home_goals, self.away_goals) if self.is_home(team_id) else (self.away_goals, self.home_goals)
+        if gf == ga:
+            return "T"
+        won = gf > ga
+        extra = {"ot": "OT", "so": "SO"}.get(self.decided_in or "")
+        return f"{extra}{'W' if won else 'L'}" if extra else "W" if won else "L"
+
+
+def _series_label(row: dict) -> str:
+    """The English name of a game-log row's series ('Regular season', 'Playoff')."""
+    names = {s["language"]: s["translation"] for s in row.get("Series") or []}
+    return names.get("en") or next(iter(names.values()), "")
+
+
+@dataclass(frozen=True)
+class _GameLog(_Stat):
+    PREFIX: ClassVar[tuple[str, ...]] = ("league", "season")
+
+    @staticmethod
+    def _keys(player_uuid: str, row: dict) -> tuple:
+        label = _series_label(row)
+        return (player_uuid, row["Date"], row["HomeTeam"].strip(), row["GuestTeam"].strip(), "playoffs" if "playoff" in label.lower() else "regular", label)
+
+
+@dataclass(frozen=True)
+class SkaterGame(_GameLog):
+    """One skater's line in one game (from the league site's player game log)."""
+    TABLE: ClassVar[str] = "skater_game"
+    player_uuid: str
+    played_on: str
+    home_team: str
+    away_team: str
+    stage: str
+    series: str
+    g: int | None = None
+    a: int | None = None
+    tp: int | None = None
+    plus_minus: int | None = None
+    pim: int | None = None
+    ppg: int | None = None
+    shg: int | None = None
+    gwg: int | None = None
+    sog: int | None = None
+    hits: int | None = None
+    toi_seconds: int | None = None
+
+    @classmethod
+    def from_log(cls, player_uuid: str, row: dict) -> SkaterGame:
+        return cls(*cls._keys(player_uuid, row), row["G"], row["A"], row["TP"], row["PlusMinus"], row["PIM"], row["PPG"], row["SHG"], row["GWG"],
+                   row["SOG"], row["HITS"], mmss_to_seconds(row.get("TOI")))
+
+
+@dataclass(frozen=True)
+class GoalieGame(_GameLog):
+    """One goalie's line in one game."""
+    TABLE: ClassVar[str] = "goalie_game"
+    player_uuid: str
+    played_on: str
+    home_team: str
+    away_team: str
+    stage: str
+    series: str
+    gpi: int | None = None
+    gs: int | None = None
+    w: int | None = None
+    t: int | None = None
+    l: int | None = None
+    so: int | None = None
+    ga: int | None = None
+    soga: int | None = None   # shots on goal against
+    svs: int | None = None
+    gaa: float | None = None
+    svs_pct: float | None = None
+
+    @classmethod
+    def from_log(cls, player_uuid: str, row: dict) -> GoalieGame:
+        num = lambda v: float(v) if v not in (None, "") else None
+        return cls(*cls._keys(player_uuid, row), row["GPI"], row["GS"], row["W"], row["T"], row["L"], row["SO"], row["GA"], row["SOGA"], row["SVS"],
+                   num(row.get("GAA")), num(row.get("SVSPerc")))

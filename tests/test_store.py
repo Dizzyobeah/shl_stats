@@ -119,3 +119,26 @@ def test_team_games_become_game_records():
     games = Store(FakeConn({"FROM game": [row]})).team_games("shl", "2025/2026", "A")
     assert games == [GameRecord("g", "2026-01-01", "A", "B", None, None, 1, 0, None, "V", 5)]
     assert Store(FakeConn({"DISTINCT season FROM game": [{"season": "2025/2026"}]})).game_seasons("shl") == ["2025/2026"]
+
+
+def test_loaded_markers_are_keyed_by_league_season_stage_and_step():
+    conn = FakeConn({"FROM loaded": [{"x": 1}]})
+    store = Store(conn)
+    assert store.is_loaded("shl", "2000/2001", "regular", "stats") is True
+    store.mark_loaded("shl", "2000/2001", "regular", "stats")
+    sql, params = conn.sql[-1]
+    assert sql.startswith("INSERT INTO loaded") and "ON CONFLICT DO NOTHING" in sql and params == ("shl", "2000/2001", "regular", "stats")
+
+
+def test_empty_database_has_no_standings():
+    assert Store(FakeConn({"NOT EXISTS (SELECT 1 FROM standing)": [{"e": True}]})).is_empty() is True
+    assert Store(FakeConn({"NOT EXISTS (SELECT 1 FROM standing)": [{"e": False}]})).is_empty() is False
+
+
+def test_import_state_round_trip():
+    conn = FakeConn({"FROM import_state": [{"at": "t"}]})
+    store = Store(conn)
+    assert store.get_state("last_refresh") == "t"
+    store.set_state("last_refresh")
+    sql, params = conn.sql[-1]
+    assert "INSERT INTO import_state" in sql and "ON CONFLICT (key) DO UPDATE" in sql and params == ("last_refresh",)

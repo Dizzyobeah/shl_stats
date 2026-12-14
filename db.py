@@ -131,6 +131,26 @@ class Store:
     def save_logo(self, team_id: str, content: bytes, mime: str, colour: str) -> None:
         self.conn.execute("UPDATE team SET logo=%s, logo_mime=%s, colour=%s WHERE team_id=%s", (content, mime, colour, team_id))
 
+    # ---- what the importer has loaded (so a restart does not fetch it again)
+    def is_empty(self) -> bool:
+        return bool(self._one("SELECT NOT EXISTS (SELECT 1 FROM standing) AS e")["e"])
+
+    def is_loaded(self, league: str, season: str, stage: str, step: str) -> bool:
+        """True once a closed season's stage has been fetched completely for one step ('stats', 'games' or 'champion')."""
+        return self._one("SELECT 1 FROM loaded WHERE league = %s AND season = %s AND stage = %s AND step = %s",
+                         (league, season, stage, step)) is not None
+
+    def mark_loaded(self, league: str, season: str, stage: str, step: str) -> None:
+        self.conn.execute("INSERT INTO loaded (league, season, stage, step) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                          (league, season, stage, step))
+
+    def get_state(self, key: str):
+        row = self._one("SELECT at FROM import_state WHERE key = %s", (key,))
+        return row["at"] if row else None
+
+    def set_state(self, key: str) -> None:
+        self.conn.execute("INSERT INTO import_state (key, at) VALUES (%s, now()) ON CONFLICT (key) DO UPDATE SET at = now()", (key,))
+
     # ---- player pages and team games (web)
     def player(self, league: str, uuid: str) -> dict | None:
         return self._one("SELECT * FROM player WHERE league = %s AND player_uuid = %s", (league, uuid))

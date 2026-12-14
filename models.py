@@ -347,20 +347,24 @@ class GoalieGame(_GameLog):
     ga: int | None = None
     soga: int | None = None   # shots on goal against
     svs: int | None = None
-    gaa: float | None = None
-    svs_pct: float | None = None
+    gaa: int | None = None       # hundredths, see hundredths()
+    svs_pct: int | None = None   # hundredths
 
     @classmethod
     def from_log(cls, player_uuid: str, row: dict) -> GoalieGame:
-        num = lambda v: float(v) if v not in (None, "") else None
         return cls(*cls._keys(player_uuid, row), row["GPI"], row["GS"], row["W"], row["T"], row["L"], row["SO"], row["GA"], row["SOGA"], row["SVS"],
-                   num(row.get("GAA")), num(row.get("SVSPerc")))
+                   hundredths(row.get("GAA")), hundredths(row.get("SVSPerc")))
 
 
 TEAM_COLUMNS = {"G": "gf", "SOG": "sog", "SEff": "se_pct", "SVS": "svs", "SOGA": "soga", "SVSPerc": "svs_pct", "PPG": "ppg", "PPOpp": "ppopp",
                 "PPPerc": "pp_pct", "FOW": "fow", "FO": "fo", "FOPerc": "fo_pct", "PPGA": "ppga", "PKOpp": "pkopp", "PKPerc": "pk_pct",
                 "GPG": "gpg", "GAPG": "gapg"}  # column of the site's team tables -> TeamSeason field
 TEAM_RATES = {"SEff", "SVSPerc", "PPPerc", "FOPerc", "PKPerc", "GPG", "GAPG"}  # percentages and per-game rates (sent as strings)
+
+
+def hundredths(v: str | float | None) -> int | None:
+    """A rate (a percentage, an average) as a whole number of hundredths, so it is stored as INT64: 91.53 -> 9153. None stays None."""
+    return None if v in (None, "") else round(float(v) * 100)
 
 
 @dataclass(frozen=True)
@@ -373,23 +377,50 @@ class TeamSeason(_Stat):
     team_uuid: str
     gf: int | None = None
     sog: int | None = None
-    se_pct: float | None = None
+    se_pct: int | None = None  # hundredths for rates
     svs: int | None = None
     soga: int | None = None
-    svs_pct: float | None = None
+    svs_pct: int | None = None  # hundredths for rates
     ppg: int | None = None
     ppopp: int | None = None
-    pp_pct: float | None = None
+    pp_pct: int | None = None  # hundredths for rates
     fow: int | None = None
     fo: int | None = None
-    fo_pct: float | None = None
+    fo_pct: int | None = None  # hundredths for rates
     ppga: int | None = None
     pkopp: int | None = None
-    pk_pct: float | None = None
-    gpg: float | None = None
-    gapg: float | None = None
+    pk_pct: int | None = None  # hundredths for rates
+    gpg: int | None = None  # hundredths for rates
+    gapg: int | None = None  # hundredths for rates
 
     @classmethod
     def from_row(cls, season: str, team_uuid: str, row: dict) -> TeamSeason:
         """`row` is the club's columns of all team tables of the season, merged."""
-        return cls(season, team_uuid, **{f: (float if c in TEAM_RATES else int)(row[c]) for c, f in TEAM_COLUMNS.items() if row.get(c) is not None})
+        return cls(season, team_uuid, **{f: (hundredths if c in TEAM_RATES else int)(row[c]) for c, f in TEAM_COLUMNS.items() if row.get(c) is not None})
+
+
+@dataclass(frozen=True)
+class ClubInfo(_Stat):
+    """A club's own information from the league site's club page (what its "Till lagsidan" page shows): founding year, titles,
+    address, contacts and staff. The press contact is not stored."""
+    TABLE: ClassVar[str] = "team_info"
+    PREFIX: ClassVar[tuple[str, ...]] = ("league",)
+    team_uuid: str
+    owner_instance_id: str | None
+    founded: str | None
+    titles: str | None      # SM gold, e.g. "3 st (1978, 2013, 2014)"
+    finals: str | None
+    address: str | None
+    phone: str | None
+    email: str | None
+    chairman: str | None
+    manager: str | None
+    website: str | None
+    arena: str | None
+
+    @classmethod
+    def from_api(cls, league: League, x: dict) -> ClubInfo:
+        info = x.get("info") or {}
+        return cls(x["uuid"], x.get("ownerInstanceId") or None, info.get("founded") or None, info.get("golds") or None,
+                   info.get("finals") or None, info.get("address") or None, info.get("phone") or None, info.get("email") or None,
+                   info.get("chairman") or None, info.get("manager") or None, x.get("publicUrl") or None, x.get("arenaName") or None)

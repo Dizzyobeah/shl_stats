@@ -328,6 +328,17 @@ class Importer:
                 else:
                     print(league, season, code, "no club found for its rows", flush=True)
 
+    def import_clubs(self) -> None:
+        """Every club's page data, on each daily run (a club's details change: a new chairman, a new address). A failed club is
+        kept as it was and tried again next time."""
+        for league in LEAGUES:
+            for uuid in self.store.club_uuids(league):
+                try:
+                    self.store.save_club(league, self.sites[league].club(uuid))
+                except requests.RequestException as e:
+                    print(league, uuid, "club page skipped:", repr(e), flush=True)
+                time.sleep(self.pause)
+
     def import_team_stats(self) -> None:
         """Every club's team totals per season (team pages): a closed season once, the season in progress on every daily run.
         A season whose tables fail is tried again next time."""
@@ -411,6 +422,7 @@ class Importer:
         self.fill_row_clubs()
         self.import_games()
         self.import_team_stats()
+        self.import_clubs()
         self.import_profiles()
         self.import_game_logs()
         self.store.set_state(LAST_REFRESH)

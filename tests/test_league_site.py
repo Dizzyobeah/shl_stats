@@ -112,7 +112,15 @@ def test_team_seasons_merge_the_six_team_tables_of_a_season_by_club():
     http = FakeHttp(table(("a", {"G": 77, "GPG": "3.50"}), ("b", {"G": 50})), table(("a", {"SOG": 704})), table(("b", {"SVSPerc": "90.11"})),
                     table(("a", {"PPPerc": "27.85"})), table(), table(("a", {"FOPerc": "52.36"})))
     teams = {t.team_uuid: t for t in LeagueSite(LEAGUES["sdhl"], http).team_seasons("2025/2026", "n5mqrxbg0g", "closed")}
-    assert (teams["a"].gf, teams["a"].sog, teams["a"].pp_pct, teams["a"].fo_pct, teams["a"].gpg) == (77, 704, 27.85, 52.36, 3.5)
-    assert (teams["b"].gf, teams["b"].svs_pct, teams["b"].sog) == (50, 90.11, None)
+    assert (teams["a"].gf, teams["a"].sog, teams["a"].pp_pct, teams["a"].fo_pct, teams["a"].gpg) == (77, 704, 2785, 5236, 350)  # hundredths
+    assert (teams["b"].gf, teams["b"].svs_pct, teams["b"].sog) == (50, 9011, None)
     assert [c[0].rsplit("/", 1)[1] for c in http.calls] == list(LeagueSite.TEAM_TABLES)
     assert http.calls[1][1]["params"]["moduleType"] == "shotsForward" and http.calls[1][1]["params"]["ssgtUuid"] == "n5mqrxbg0g"
+
+
+def test_club_reads_the_club_page_of_the_league_site():
+    http = FakeHttp(Resp({"uuid": "4b32-ebbfwH5fA", "ownerInstanceId": "sde1_sde", "publicUrl": "https://sde.se/", "arenaName": "Sundsvall Arena",
+                          "names": {"short": "SDE"}, "info": {"founded": "1999"}}))
+    c = LeagueSite(LEAGUES["sdhl"], http).club("4b32-ebbfwH5fA")
+    assert (c.team_uuid, c.founded, c.arena, c.owner_instance_id) == ("4b32-ebbfwH5fA", "1999", "Sundsvall Arena", "sde1_sde")
+    assert http.calls[0][0] == "https://www.sdhl.se/api/sports-v2/teams/4b32-ebbfwH5fA"

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import html
+import numbers
 from dataclasses import asdict, dataclass
 
 import pandas as pd
 
 from counts import GoalieBook, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title
 from urllib.parse import quote
-from models import GameRecord, GoalieGame, SkaterGame
+from models import LEAGUES, GameRecord, GoalieGame, SkaterGame
 
 FONT = '"Optimistic VF",Montserrat,Helvetica,Arial,"Noto Sans",sans-serif'
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
@@ -52,8 +53,22 @@ def _mmss(seconds: int | None) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}" if seconds else ""
 
 
-def _round(v: float | None) -> float | None:
-    return round(v, 2) if v is not None else None
+# Headers of whole-number counts, ranks and ids (INT64 in the database). Rates and averages (SVS%, GAA, GPG, TPPG, PP%) are not in it.
+WHOLE = {"Rank", "GP", "G", "A", "TP", "PIM", "GWG", "PPG", "SHG", "SOG", "Hits", "BKS", "+/-", "+", "-", "GPI", "GS", "SVS", "GA", "W", "T",
+         "L", "SO", "OTW", "OTL", "GF", "Pts", "Publik"}
+
+
+# Rates are whole hundredths (SVS% 87.51 is 8751). Their headers say so, so nobody reads 8751 as a percentage.
+RATES = ("SVS%", "GAA", "TPPG", "PP%", "PK%", "GPG", "GAPG")
+RATE_HEADER = {r: f"{r} ×100" for r in RATES}
+
+
+def whole(df: pd.DataFrame) -> pd.DataFrame:
+    """Counts and rates as nullable whole numbers (Int64): an empty cell stays empty, a count never shows as '1.0', and a rate's
+    header carries '×100' (8751 under 'SVS% ×100' is 87.51%). Nothing in a table is a float."""
+    df = df.rename(columns={c: RATE_HEADER[c] for c in df.columns if c in RATE_HEADER})
+    cols = [c for c in df.columns if c in WHOLE or c in RATE_HEADER.values()]
+    return df.astype({c: "Int64" for c in cols}) if cols else df
 
 
 def html_table(df: pd.DataFrame, theme: Theme, links: dict[str, list[str | None]] | None = None) -> str:
@@ -61,20 +76,21 @@ def html_table(df: pd.DataFrame, theme: Theme, links: dict[str, list[str | None]
     `links` maps a column to one href per row (None for no link): the cell's text becomes that link, in the same window.
     A 'Foto' column holds picture URLs. The sort script is keyed by the table's content, so two tables on one page do not clash."""
     links = links or {}
+    df = whole(df)
     tid = "t" + hashlib.md5(df.to_json().encode()).hexdigest()[:10]
     head = "".join(f'<th class="s">{html.escape(str(h))}</th>' for h in df.columns)
     body = []
     for i, row in enumerate(df.itertuples(index=False)):
         cells = []
         for col, v in zip(df.columns, row):
-            text = "" if v is None or (isinstance(v, float) and v != v) else str(v)
+            text = "" if v is None or v is pd.NA or (isinstance(v, float) and v != v) else str(v)
             if col == "Foto":
                 cells.append(f'<td><img src="{html.escape(text)}"></td>' if text else "<td></td>")
                 continue
             label = html.escape(text)
             if col in links and links[col][i]:
                 label = f'<a href="{html.escape(links[col][i])}">{label}</a>'
-            cls = ' class="n"' if isinstance(v, (int, float)) and not isinstance(v, bool) else ""
+            cls = ' class="n"' if isinstance(v, numbers.Number) and not isinstance(v, bool) else ""
             cells.append(f'<td{cls} data-v="{html.escape(text)}">{label}</td>')
         body.append("<tr>" + "".join(cells) + "</tr>")
     return f"""<style>
@@ -122,7 +138,7 @@ class CareerTable:
         df = pd.DataFrame({head: [get(c) for c in self.careers] for head, get in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
         if self.league:  # a portrait for each player that has one
             df.insert(1, "Foto", [self.photos.get(c.uuid, "") for c in self.careers])
-        return df
+        return whole(df)
 
     def html(self, theme: Theme) -> str:
         """The table as HTML for st.html; with a league, each name links to the player's page, in the same window."""
@@ -143,13 +159,13 @@ class SkaterTable(CareerTable):
     COLUMNS = (("Rank", _attr("rank")), ("Spelare", _attr("name")), ("LAG", lambda c: ", ".join(c.teams)),
                ("GP", _attr("gp")), ("TP", _attr("tp")), ("G", _attr("g")), ("A", _attr("a")), ("PIM", _attr("pim")), ("GWG", _attr("gwg")),
                ("PPG", _attr("ppg")), ("SOG", _attr("sog")), ("Hits", _attr("hits")), ("BKS", _attr("bks")), ("+", _attr("plus")),
-               ("-", _attr("minus")), ("+/-", _attr("plus_minus")), ("TOI/GP", lambda c: _mmss(c.toi)), ("TPPG", lambda c: round(c.tppg, 2)))
+               ("-", _attr("minus")), ("+/-", _attr("plus_minus")), ("TOI/GP", lambda c: _mmss(c.toi)), ("TPPG", lambda c: c.tppg))
 
 
 class GoalieTable(CareerTable):
     COLUMNS = (("Rank", _attr("rank")), ("Spelare", _attr("name")), ("LAG", lambda c: ", ".join(c.teams)), ("GP", _attr("gp")),
-               ("GPI", _attr("gpi")), ("SVS", _attr("svs")), ("SVS%", lambda c: _round(c.svs_pct)), ("GA", _attr("ga")),
-               ("GAA", lambda c: _round(c.gaa)), ("W", _attr("w")), ("T", _attr("t")), ("L", _attr("l")), ("SO", _attr("so")),
+               ("GPI", _attr("gpi")), ("SVS", _attr("svs")), ("SVS%", lambda c: c.svs_pct), ("GA", _attr("ga")),
+               ("GAA", lambda c: c.gaa), ("W", _attr("w")), ("T", _attr("t")), ("L", _attr("l")), ("SO", _attr("so")),
                ("MIP", lambda c: _mmss(c.mip_seconds)))
 
 
@@ -162,11 +178,11 @@ class RowTable:
 
     def frame(self) -> pd.DataFrame:
         get = lambda col, r: col(r) if callable(col) else r.get(col)
-        return pd.DataFrame({head: [get(col, r) for r in self.rows] for head, col in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
+        return whole(pd.DataFrame({head: [get(col, r) for r in self.rows] for head, col in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS]))
 
 
 _toi = lambda r: _mmss(r.get("toi_seconds"))
-_pct = lambda r: _round(100 * r["svs"] / (r["svs"] + r["ga"])) if (r.get("svs") or 0) + (r.get("ga") or 0) else None
+_pct = lambda r: round(10000 * r["svs"] / (r["svs"] + r["ga"])) if (r.get("svs") or 0) + (r.get("ga") or 0) else None
 _season_head = (("Säsong", "season"), ("Serie", lambda r: STAGE[r["stage"]]), ("Lag", "team_code"), ("GP", "gp"))
 
 
@@ -189,7 +205,7 @@ class SkaterGames(RowTable):
 
 
 class GoalieGames(RowTable):
-    COLUMNS = _game_head + (("GS", "gs"), ("W", "w"), ("L", "l"), ("GA", "ga"), ("SOGA", "soga"), ("SVS", "svs"), ("SVS%", "svs_pct"), ("SO", "so"))
+    COLUMNS = _game_head + (("GS", "gs"), ("W", "w"), ("L", "l"), ("GA", "ga"), ("SOGA", "soga"), ("SVS", "svs"), ("SVS%", lambda r: r.get("svs_pct")), ("SO", "so"))
 
 
 class TeamGames:
@@ -207,7 +223,7 @@ class TeamGames:
         rows = [(g.played_on, "Hemma" if g.is_home(me) else "Borta", self._opponent(g),
                  f"{g.home_goals}-{g.away_goals}" if g.is_home(me) else f"{g.away_goals}-{g.home_goals}", g.result_for(me), g.venue, g.attendance)
                 for g in self.games]
-        return pd.DataFrame(rows, columns=["Datum", "H/B", "Motstånd", "Resultat", "Utfall", "Arena", "Publik"])
+        return whole(pd.DataFrame(rows, columns=["Datum", "H/B", "Motstånd", "Resultat", "Utfall", "Arena", "Publik"]))
 
 
 class PlayerView:
@@ -332,14 +348,37 @@ def season_link(league: str, name: str) -> str:
     return f"/season?league={league}&name={quote(name, safe='')}"
 
 
+def club_page_url(league: str, team_uuid: str, owner_instance_id: str) -> str:
+    """The club's own page on the league site (its "Till lagsidan" link on the standings table)."""
+    return f"{LEAGUES[league].site}/team/{team_uuid}/{owner_instance_id}/overview"
+
+
 class TeamView:
     """A club's page, without Streamlit: its totals and standing per season (newest first), the seasons it won, and its players per
-    season (skaters and goalies of each season, by club uuid). Rows are the database's dicts."""
+    season (skaters and goalies of each season, by club uuid). Rows are the database's dicts. `club` is the club's stored page data."""
 
     def __init__(self, league: str, team_id: str, team_uuid: str | None, team_stats: list[dict], standings: list[dict],
-                 seasons_won: list[str], rosters: dict[str, tuple[list[dict], list[dict]]]) -> None:
+                 seasons_won: list[str], rosters: dict[str, tuple[list[dict], list[dict]]], club: dict | None = None) -> None:
         self.league, self.team_id, self.team_uuid = league, team_id, team_uuid
-        self.team_stats, self.standings, self.seasons_won, self.rosters = team_stats, standings, seasons_won, rosters
+        self.team_stats, self.standings, self.seasons_won, self.rosters, self.club = team_stats, standings, seasons_won, rosters, club
+
+    def club_html(self, theme: Theme) -> str:
+        """The club's facts (founded, titles, address, contacts, staff) with its official page and website; empty without page data."""
+        c = self.club
+        if not c:
+            return ""
+        facts = [("Founded", c["founded"]), ("SM gold", c["titles"]), ("Finals", c["finals"]), ("Arena", c["arena"]),
+                 ("Address", c["address"]), ("Phone", c["phone"]), ("Email", c["email"]), ("Chairman", c["chairman"]), ("Manager", c["manager"])]
+        rows = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in facts if v)
+        links = []
+        if c["owner_instance_id"]:
+            url = club_page_url(self.league, c["team_uuid"], c["owner_instance_id"])
+            links.append(f'<a href="{html.escape(url)}">Till lagsidan</a>')
+        if c["website"]:
+            links.append(f'<a href="{html.escape(c["website"])}">Club website</a>')
+        return (f'<style>.cl{{{theme.variables()}font-family:{FONT};color:var(--fg)}} .cl dl{{display:grid;grid-template-columns:max-content 1fr;'
+                f'gap:.3rem 1rem}} .cl dt{{color:var(--mute)}} .cl dd{{margin:0}} .cl a{{color:var(--accent);margin-right:1rem}}</style>'
+                f'<div class="cl"><dl>{rows}</dl><p>{" ".join(links)}</p></div>')
 
     def stats_frame(self) -> pd.DataFrame:
         """One row per season: the standing (rank, games, record, goals, points) and the team totals where the league site has them."""
@@ -351,7 +390,7 @@ class TeamView:
             rows.append({"Season": season, "Rank": st.get("rank"), "GP": st.get("gp"), "W": st.get("w"), "L": st.get("l"), "Pts": st.get("pts"),
                          "GF": st.get("gf"), "GA": st.get("ga"), "PP%": ts.get("pp_pct"), "PK%": ts.get("pk_pct"), "SOG": ts.get("sog"),
                          "SVS%": ts.get("svs_pct"), "GPG": ts.get("gpg"), "GAPG": ts.get("gapg")})
-        return pd.DataFrame(rows, columns=["Season", "Rank", "GP", "W", "L", "Pts", "GF", "GA", "PP%", "PK%", "SOG", "SVS%", "GPG", "GAPG"])
+        return whole(pd.DataFrame(rows, columns=["Season", "Rank", "GP", "W", "L", "Pts", "GF", "GA", "PP%", "PK%", "SOG", "SVS%", "GPG", "GAPG"]))
 
     def titles(self) -> list[str]:
         return list(self.seasons_won)
@@ -375,8 +414,8 @@ class TeamView:
         return "".join(out)
 
 
-def _gaa(r: dict) -> float | None:
-    return round(3600 * r["ga"] / r["mip_seconds"], 2) if r.get("mip_seconds") and r.get("ga") is not None else None
+def _gaa(r: dict) -> int | None:
+    return round(100 * 3600 * r["ga"] / r["mip_seconds"]) if r.get("mip_seconds") and r.get("ga") is not None else None
 
 
 class SeasonView:

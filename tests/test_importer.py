@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from importer import ChampionFinder, Importer, StatGaps, brand_colour, refresh_due
-from models import LEAGUES, Game, GameRecord, PlayerProfile, Skater, SkaterGame, TeamSeason
+from models import LEAGUES, ClubInfo, Game, GameRecord, PlayerProfile, Skater, SkaterGame, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
 
 
@@ -441,3 +441,32 @@ def test_rows_without_a_club_uuid_get_the_code_seen_later_or_that_seasons_club_b
     assert store.set == [("sdhl", "2011/2012", "AIK", "f7c8-ebbfpOmDR"), ("sdhl", "2011/2012", "Linköpings HC", "41c4-f497qK7AF"),
                          ("sdhl", "2011/2012", "Ormsta HC", "swe:Ormsta HC"), ("sdhl", "2011/2012", "OIK", "OIK")]
     # 'Nowhere IK' matches no club: left as it is; 'OIK' is the team id of a club gone before the site had uuids (Örebro)
+
+
+class ClubSite:
+    def __init__(self, fail=()):
+        self.league, self.calls, self.fail = LEAGUES["shl"], [], set(fail)
+
+    def club(self, uuid):
+        self.calls.append(uuid)
+        if uuid in self.fail:
+            raise requests.HTTPError("500")
+        return ClubInfo("u-" + uuid, None, "1921", None, None, None, None, None, None, None, None, None)
+
+
+class ClubPageStore(LoadStore):
+    def __init__(self, uuids):
+        super().__init__([])
+        self.uuids, self.saved = uuids, []
+
+    def club_uuids(self, league):
+        return self.uuids[league]
+
+    def save_club(self, league, c):
+        self.saved.append((league, c.team_uuid))
+
+
+def test_every_club_page_is_fetched_on_each_daily_run_and_a_failed_one_is_skipped():
+    store, site = ClubPageStore({"shl": ["a", "bad", "c"], "sdhl": []}), ClubSite(fail={"bad"})
+    importer(store, sites={"shl": site}).import_clubs()
+    assert site.calls == ["a", "bad", "c"] and store.saved == [("shl", "u-a"), ("shl", "u-c")]

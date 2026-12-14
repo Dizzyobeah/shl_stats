@@ -121,7 +121,7 @@ class SkaterCareer:
     minus: int | None = None
     plus_minus: int | None = None
     toi: int | None = None   # average seconds per game
-    tppg: float = 0.0
+    tppg: int = 0            # points per game, in hundredths
     rank: int | None = None
     uuid: str | None = None   # the player's id, if the rows had one (the profile page is keyed by it)
 
@@ -139,8 +139,8 @@ class GoalieCareer:
     l: int | None = None
     so: int | None = None
     mip_seconds: int | None = None
-    svs_pct: float | None = None
-    gaa: float | None = None
+    svs_pct: int | None = None   # hundredths of a percent, e.g. 9153 = 91.53%
+    gaa: int | None = None       # goals against per 60 minutes, in hundredths
     qualified: bool = False
     rank: int | None = None
     uuid: str | None = None
@@ -196,7 +196,7 @@ class SkaterBook(CareerBook):
                 t = toi.setdefault(self.key(r), [0, 0])
                 t[0] += r["toi_seconds"] * r["gp"]
                 t[1] += r["gp"]
-        out = {k: SkaterCareer(**p, toi=round(toi[k][0] / toi[k][1]) if k in toi else None, tppg=p["tp"] / p["gp"] if p["gp"] else 0.0)
+        out = {k: SkaterCareer(**p, toi=round(toi[k][0] / toi[k][1]) if k in toi else None, tppg=round(100 * p["tp"] / p["gp"]) if p["gp"] else 0)
                for k, p in self.totals().items()}
         ranked = sorted(out.values(), key=lambda p: (-p.tp, -p.g, p.gp))
         for i, p in enumerate(ranked, 1):
@@ -215,8 +215,8 @@ class GoalieBook(CareerBook):
         out = []
         for k, p in self.totals().items():
             svs, ga = p["svs"] or 0, p["ga"] or 0  # SDHL zero-game goalies have NULL counts
-            out.append(GoalieCareer(**p, svs_pct=100 * svs / (svs + ga) if svs + ga else None,
-                                    gaa=3600 * p["ga"] / p["mip_seconds"] if p["mip_seconds"] else None, qualified=k in qualified))
+            out.append(GoalieCareer(**p, svs_pct=round(10000 * svs / (svs + ga)) if svs + ga else None,
+                                    gaa=round(100 * 3600 * p["ga"] / p["mip_seconds"]) if p["mip_seconds"] else None, qualified=k in qualified))
         ranked = sorted(out, key=lambda p: (not p.qualified, -(p.svs_pct or 0), -p.gp))
         rank = 0
         for p in ranked:

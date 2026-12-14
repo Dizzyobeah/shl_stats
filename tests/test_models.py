@@ -2,7 +2,7 @@ import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import pytest
 
-from models import LEAGUES, Game, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason, mmss_to_seconds
+from models import LEAGUES, ClubInfo, Game, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason, hundredths, mmss_to_seconds
 from swehockey import SweGoalie, SweSkater
 
 
@@ -130,7 +130,7 @@ def test_skater_game_from_log_row():
 def test_goalie_game_from_log_row():
     row = {**LOG, "GP": 1, "GPI": 1, "GS": 1, "W": 0, "T": 0, "L": 1, "SO": 0, "GA": 3, "GAA": "3.10", "SOGA": 32, "SVS": 29, "SVSPerc": "90.63"}
     g = GoalieGame.from_log("u", row)
-    assert (g.gs, g.ga, g.soga, g.svs, g.gaa, g.svs_pct, g.l) == (1, 3, 32, 29, 3.1, 90.63, 1)
+    assert (g.gs, g.ga, g.soga, g.svs, g.gaa, g.svs_pct, g.l) == (1, 3, 32, 29, 310, 9063, 1)  # rates in hundredths
 
 
 def test_game_log_rows_carry_their_own_stage_so_only_league_and_season_prefix_the_insert():
@@ -151,7 +151,28 @@ def test_team_season_reads_one_clubs_merged_row_of_the_team_tables():
     row = {"GP": 22, "G": 77, "SOG": 704, "SEff": "10.94", "SVS": 419, "SOGA": 480, "SVSPerc": "87.29", "PPG": 22, "PPOpp": 79, "PPPerc": "27.85",
            "FOW": 587, "FO": 1121, "FOPerc": "52.36", "PPGA": 13, "PKOpp": 69, "PKPerc": "81.16", "GPG": "3.50", "GAPG": "2.77", "Rank": 1}
     t = TeamSeason.from_row("2025/2026", "50e6-50e6DYeWM", row)
-    assert (t.team_uuid, t.season, t.gf, t.sog, t.se_pct, t.svs, t.soga, t.svs_pct) == ("50e6-50e6DYeWM", "2025/2026", 77, 704, 10.94, 419, 480, 87.29)
-    assert (t.pp_pct, t.pk_pct, t.pkopp, t.fo_pct, t.gpg, t.gapg) == (27.85, 81.16, 69, 52.36, 3.5, 2.77)
+    assert (t.team_uuid, t.season, t.gf, t.sog, t.se_pct, t.svs, t.soga, t.svs_pct) == ("50e6-50e6DYeWM", "2025/2026", 77, 704, 1094, 419, 480, 8729)
+    assert (t.pp_pct, t.pk_pct, t.pkopp, t.fo_pct, t.gpg, t.gapg) == (2785, 8116, 69, 5236, 350, 277)
     assert TeamSeason.from_row("2011/2012", "u", {"G": 5}).sog is None  # a table the site lacks leaves its fields empty
     assert TeamSeason.TABLE == "team_stat" and TeamSeason.PREFIX == ("league",)
+
+
+CLUB = {"uuid": "50e6-50e6DYeWM", "ownerInstanceId": "saik1_saik", "publicUrl": "http://www.skellefteaaik.se/", "arenaName": "",
+        "names": {"short": "Skellefteå", "long": "Skellefteå AIK"},
+        "info": {"founded": "1921", "golds": "3 st (1978, 2013, 2014)", "finals": "8 st (1978, 2011, 2012, 2013, 2014, 2015, 2016, 2018)",
+                 "address": "Skellefteå AIK, Skellefteå Kraft Arena, Mossgatan 27", "phone": "0910-79 20 00", "email": "info@skellefteaaik.se",
+                 "chairman": "Kenneth Fahlgren", "manager": "Pea Israelsson", "accreditation": "Anna Hägglund", "twitter": "https://twitter.com/x"}}
+
+
+def test_club_info_reads_the_club_page_fields_and_keeps_the_official_url_parts():
+    c = ClubInfo.from_api(LEAGUES["shl"], CLUB)
+    assert (c.team_uuid, c.founded, c.chairman, c.manager, c.phone, c.email) == ("50e6-50e6DYeWM", "1921", "Kenneth Fahlgren", "Pea Israelsson",
+                                                                             "0910-79 20 00", "info@skellefteaaik.se")
+    assert c.titles == "3 st (1978, 2013, 2014)" and c.finals.startswith("8 st") and c.website == "http://www.skellefteaaik.se/"
+    assert c.arena is None and c.owner_instance_id == "saik1_saik"  # an empty arena name is stored as NULL
+    assert ClubInfo.TABLE == "team_info" and "accreditation" not in ClubInfo.columns()  # the press contact is not stored
+
+
+def test_rates_are_stored_as_whole_hundredths():
+    assert hundredths("91.53") == 9153 and hundredths(3.1) == 310 and hundredths("2.00") == 200
+    assert hundredths(None) is None and hundredths("") is None

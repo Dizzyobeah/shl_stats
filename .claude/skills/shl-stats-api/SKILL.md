@@ -60,6 +60,7 @@ Run it from the skill directory, or give the full path. Anything without a flag 
 - `references/shl.md`: SHL pages, modules and columns, the full filter table (verified and unverified), season selector, goalie qualification rule.
 - `references/sdhl.md`: SDHL season ids, the 2026/27 team list, the filter table showing what SDHL ignores, module columns, goalie coverage gaps and gotchas.
 - `references/swehockey.md`: stats.swehockey.se navigation (series ids, season and series menus), pages, columns, the official goalie ranking rule, and how its names and codes differ.
+- `references/club-pages.md`: each club's own page ("Till lagsidan" on the standings table), its `sports-v2/teams/<uuid>` data (founding, titles, address, contacts, staff, website), the squad and schedule endpoints, and why the team-page endpoints give only the current season (use the per-season `stats-info/teams_*` tables instead).
 
 Read the league's file when the user asks for a specific module or filter you do not remember, or before you write code against that league.
 

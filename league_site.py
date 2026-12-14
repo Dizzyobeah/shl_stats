@@ -4,7 +4,7 @@ import re
 
 import requests
 
-from models import Game, GameRecord, Goalie, GoalieGame, League, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import ClubInfo, Game, GameRecord, Goalie, GoalieGame, League, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 HEADERS = {"User-Agent": "hockey-stats/0.1"}
 STANDINGS_PAGE = "https://www.shl.se/game-stats/standings/standings"
@@ -73,6 +73,11 @@ class LeagueSite:
         module = self._games_module(ssgt)
         rows = {r["info"]["gameId"]: r for r in module["stats"]}
         return [GameRecord.from_site(g, rows[g["id"]]) for g in module["games"].values() if g.get("played") and g["id"] in rows]
+
+    def club(self, team_uuid: str) -> ClubInfo:
+        """The club page's data (sports-v2/teams: founding, titles, address, contacts, staff, website)."""
+        x = self._get(f"{self.league.site}/api/sports-v2/teams/{team_uuid}").json()
+        return ClubInfo.from_api(self.league, x)
 
     TEAM_TABLES = ("teams_result", "teams_shotsForward", "teams_shotsAgainst", "teams_powerplay", "teams_penaltyKilling", "teams_faceoff")
 

@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from counts import TeamAsset
-from models import GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import ClubInfo, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def connect() -> psycopg.Connection:
@@ -257,6 +257,20 @@ class Store:
                               (key, league, season, team_code))
 
     # ---- team pages
+    def club_uuids(self, league: str) -> list[str]:
+        """The clubs of a league: those of its standings that have a site uuid."""
+        return [r["team_uuid"] for r in self._q("""SELECT DISTINCT t.team_uuid FROM standing s JOIN team t ON t.team_id = s.team_id
+                                                  WHERE s.league = %s AND t.team_uuid IS NOT NULL""", (league,))]
+
+    def save_club(self, league: str, c: ClubInfo) -> None:
+        cols = ClubInfo.columns()
+        self.conn.execute(f"""INSERT INTO {ClubInfo.TABLE} (league, {', '.join(cols)}) VALUES (%s, {', '.join(['%s'] * len(cols))})
+                              ON CONFLICT (league, team_uuid) DO UPDATE SET {', '.join(f'{c} = EXCLUDED.{c}' for c in cols if c != 'team_uuid')}""",
+                          (league,) + c.values())
+
+    def club_info(self, league: str, team_uuid: str) -> dict | None:
+        return self._one(f"SELECT * FROM {ClubInfo.TABLE} WHERE league = %s AND team_uuid = %s", (league, team_uuid))
+
     def team_stats_loaded(self, league: str, season: str) -> bool:
         return self._one(f"SELECT 1 FROM {TeamSeason.TABLE} WHERE league = %s AND season = %s LIMIT 1", (league, season)) is not None
 

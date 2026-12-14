@@ -8,8 +8,8 @@ CREATE TABLE IF NOT EXISTS season (
   state  text NOT NULL CHECK (state IN ('closed', 'active')),
   playoff_ssgt  text,                     -- the league site's playoff id, if it has one
   playoff_state text,                     -- 'active' until the playoffs end; a champion is only set once it is 'closed'
-  swe_regular   int,                      -- stats.swehockey.se series ids
-  swe_playoff   int,
+  swe_regular   bigint,                      -- stats.swehockey.se series ids
+  swe_playoff   bigint,
   champion_id   text,                     -- the SM champion's team_id (from the final), NULL if not decided or unknown
   champion_name text,
   PRIMARY KEY (league, name)
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS standing (
   season    text NOT NULL,
   team_id   text NOT NULL REFERENCES team(team_id),
   team_name text NOT NULL,                -- name used that season
-  rank int NOT NULL, gp int, w int, otw int, l int, otl int, gf int, ga int, pts int,
+  rank bigint NOT NULL, gp bigint, w bigint, otw bigint, l bigint, otl bigint, gf bigint, ga bigint, pts bigint,
   PRIMARY KEY (league, season, team_id),
   FOREIGN KEY (league, season) REFERENCES season(league, name)
 );
@@ -43,9 +43,9 @@ CREATE TABLE IF NOT EXISTS player_stat (
   player_uuid text,
   player_name text NOT NULL,
   team_code text NOT NULL,
-  gp int, tp int, g int, a int, pim int, gwg int, ppg int, sog int, hits int, bks int,
-  plus int, minus int, plus_minus int,
-  toi_seconds int,                         -- average ice time per game; NULL where not recorded (SDHL has no TOI)
+  gp bigint, tp bigint, g bigint, a bigint, pim bigint, gwg bigint, ppg bigint, sog bigint, hits bigint, bks bigint,
+  plus bigint, minus bigint, plus_minus bigint,
+  toi_seconds bigint,                         -- average ice time per game; NULL where not recorded (SDHL has no TOI)
   stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
   FOREIGN KEY (league, season) REFERENCES season(league, name),
   UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code)
@@ -59,8 +59,8 @@ CREATE TABLE IF NOT EXISTS goalie_stat (
   player_uuid text,
   player_name text NOT NULL,
   team_code text NOT NULL,
-  gp int, gpi int, svs int, ga int, w int, t int, l int, so int,
-  mip_seconds int,                         -- minutes played, in seconds
+  gp bigint, gpi bigint, svs bigint, ga bigint, w bigint, t bigint, l bigint, so bigint,
+  mip_seconds bigint,                         -- minutes played, in seconds
   valid_ranking boolean NOT NULL DEFAULT false,  -- enough ice time to be ranked that season
   stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
   FOREIGN KEY (league, season) REFERENCES season(league, name),
@@ -104,7 +104,7 @@ BEGIN
     ALTER TABLE goalie_stat ADD COLUMN stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
       ADD UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code);
     ALTER TABLE season ALTER COLUMN ssgt DROP NOT NULL, ADD COLUMN playoff_ssgt text, ADD COLUMN playoff_state text,
-      ADD COLUMN swe_regular int, ADD COLUMN swe_playoff int, ADD COLUMN champion_id text, ADD COLUMN champion_name text;
+      ADD COLUMN swe_regular bigint, ADD COLUMN swe_playoff bigint, ADD COLUMN champion_id text, ADD COLUMN champion_name text;
   END IF;
 END $$;
 
@@ -116,9 +116,9 @@ CREATE TABLE IF NOT EXISTS game (
   league text NOT NULL, season text NOT NULL, stage text NOT NULL CHECK (stage IN ('regular', 'playoffs')),
   game_uuid text NOT NULL, played_on date NOT NULL,
   home_id text, away_id text,              -- team ids; NULL if the club is not in our team table
-  home_name text, away_name text, home_goals int, away_goals int,
+  home_name text, away_name text, home_goals bigint, away_goals bigint,
   decided_in text CHECK (decided_in IN ('ot', 'so', 'wo')),
-  venue text, attendance int,
+  venue text, attendance bigint,
   FOREIGN KEY (league, season) REFERENCES season(league, name),
   PRIMARY KEY (league, season, stage, game_uuid)
 );
@@ -128,7 +128,7 @@ CREATE INDEX IF NOT EXISTS game_away ON game (league, away_id);
 -- A player's bio and portrait, one row per player and league (from the league site's profile page).
 CREATE TABLE IF NOT EXISTS player (
   league text NOT NULL, player_uuid text NOT NULL, full_name text NOT NULL,
-  birth_date text, nationality text, position text, shoots text, height_cm int, weight_kg int, photo_url text,
+  birth_date text, nationality text, position text, shoots text, height_cm bigint, weight_kg bigint, photo_url text,
   PRIMARY KEY (league, player_uuid)
 );
 
@@ -136,14 +136,15 @@ CREATE TABLE IF NOT EXISTS player (
 CREATE TABLE IF NOT EXISTS skater_game (
   league text NOT NULL, season text NOT NULL, player_uuid text NOT NULL, played_on date NOT NULL,
   home_team text NOT NULL, away_team text NOT NULL, stage text NOT NULL, series text,
-  g int, a int, tp int, plus_minus int, pim int, ppg int, shg int, gwg int, sog int, hits int,
-  toi_seconds int,
+  g bigint, a bigint, tp bigint, plus_minus bigint, pim bigint, ppg bigint, shg bigint, gwg bigint, sog bigint, hits bigint,
+  toi_seconds bigint,
   PRIMARY KEY (league, season, player_uuid, played_on, home_team, away_team, stage)
 );
+-- gaa and svs_pct are rates in hundredths (see team_stat).
 CREATE TABLE IF NOT EXISTS goalie_game (
   league text NOT NULL, season text NOT NULL, player_uuid text NOT NULL, played_on date NOT NULL,
   home_team text NOT NULL, away_team text NOT NULL, stage text NOT NULL, series text,
-  gpi int, gs int, w int, t int, l int, so int, ga int, soga int, svs int, gaa numeric, svs_pct numeric,
+  gpi bigint, gs bigint, w bigint, t bigint, l bigint, so bigint, ga bigint, soga bigint, svs bigint, gaa bigint, svs_pct bigint,
   PRIMARY KEY (league, season, player_uuid, played_on, home_team, away_team, stage)
 );
 -- Players whose game log for a season is stored (closed seasons are then never fetched again).
@@ -152,14 +153,24 @@ CREATE TABLE IF NOT EXISTS game_log_done (
   PRIMARY KEY (league, season, player_uuid)
 );
 
+-- A club's own page data (league site's sports-v2/teams): refreshed on every daily run, so no marker and no migration.
+CREATE TABLE IF NOT EXISTS team_info (
+  league text NOT NULL CHECK (league IN ('shl', 'sdhl')),
+  team_uuid text NOT NULL,
+  owner_instance_id text, founded text, titles text, finals text, address text, phone text, email text,
+  chairman text, manager text, website text, arena text,
+  PRIMARY KEY (league, team_uuid)
+);
+
 -- A club's team totals per season, from the league site's team page (closed seasons once; the season in progress daily).
+-- Rates (percentages, averages) are whole hundredths: 91.53 is stored as 9153 (INT64), shown divided by 100.
 CREATE TABLE IF NOT EXISTS team_stat (
   league text NOT NULL CHECK (league IN ('shl', 'sdhl')),
   season text NOT NULL,
   team_uuid text NOT NULL,
-  gf int, sog int, se_pct numeric, svs int, soga int, svs_pct numeric,
-  ppg int, ppopp int, pp_pct numeric, fow int, fo int, fo_pct numeric,
-  ppga int, pkopp int, pk_pct numeric, gpg numeric, gapg numeric,
+  gf bigint, sog bigint, se_pct bigint, svs bigint, soga bigint, svs_pct bigint,
+  ppg bigint, ppopp bigint, pp_pct bigint, fow bigint, fo bigint, fo_pct bigint,
+  ppga bigint, pkopp bigint, pk_pct bigint, gpg bigint, gapg bigint,
   PRIMARY KEY (league, season, team_uuid),
   FOREIGN KEY (league, season) REFERENCES season(league, name)
 );

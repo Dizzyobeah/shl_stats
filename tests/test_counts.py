@@ -65,7 +65,7 @@ def test_skater_careers_join_idless_rows_and_weight_toi():
     r = SkaterBook(rows).careers()
     ann = next(p for p in r if p.name == "Ann")
     assert (ann.tp, ann.gp, ann.teams, ann.toi) == (25, 40, ["AAA", "BBB"], 1200)   # id-less row merged
-    assert r[0].name == "Bob" and r[0].rank == 1 and sum(p.name == "Cy" for p in r) == 3 and r[0].tppg == 0.75
+    assert r[0].name == "Bob" and r[0].rank == 1 and sum(p.name == "Cy" for p in r) == 3 and r[0].tppg == 75  # hundredths
 
 
 G = dict(gp=0, gpi=0, svs=0, ga=0, w=0, t=0, l=0, so=0, mip_seconds=0, valid_ranking=True)
@@ -80,7 +80,7 @@ def test_goalie_careers_rank_qualified_first():
     r = GoalieBook(rows).careers()
     gus = next(p for p in r if p.name == "Gus")
     assert gus.svs == 450 and gus.ga == 50 and gus.teams == ["AAA", "BBB"]
-    assert round(gus.svs_pct, 2) == 90.0 and round(gus.gaa, 2) == 3.0
+    assert gus.svs_pct == 9000 and gus.gaa == 300  # rates in hundredths
     assert r[0].name == "Gus" and r[0].rank == 1 and r[1].name == "Hal"
     rows.append({**G, "season": "2009/2010", "player_uuid": "g3", "player_name": "Ivo", "team_code": "CCC", "gp": 1, "svs": 9, "ga": 0, "mip_seconds": 600, "valid_ranking": False})
     r = GoalieBook(rows).careers()
@@ -97,7 +97,7 @@ def test_missing_stats_stay_blank_not_zero():
                {"season": "2025/2026", "player_uuid": "g2", "player_name": "C", "team_code": "Y", "gp": 3, "gpi": 3, "svs": 70, "ga": 10,
                 "w": 1, "t": 0, "l": 2, "so": 0, "mip_seconds": None, "valid_ranking": False}]
     by_name = {g.name: g for g in GoalieBook(goalies).careers()}
-    assert by_name["C"].svs_pct == 87.5 and by_name["C"].gaa is None and by_name["B"].svs_pct is None
+    assert by_name["C"].svs_pct == 8750 and by_name["C"].gaa is None and by_name["B"].svs_pct is None
 
 
 def test_careers_carry_the_player_uuid_unless_the_key_is_a_name():

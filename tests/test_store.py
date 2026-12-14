@@ -5,7 +5,7 @@ from counts import TeamAsset
 import db
 from db import Store
 from fakes import FakeConn
-from models import GameRecord, Goalie, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import ClubInfo, GameRecord, Goalie, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def test_replace_stats_deletes_then_inserts_each_row_in_one_transaction():
@@ -223,3 +223,18 @@ def test_row_clubs_are_set_on_both_tables_only_where_missing():
     Store(conn).set_row_club("sdhl", "2011/2012", "AIK", "f7c8")
     assert [sql.split(" SET")[0] for sql, _ in conn.sql] == ["UPDATE player_stat", "UPDATE goalie_stat"]
     assert all("team_uuid IS NULL" in sql and params == ("f7c8", "sdhl", "2011/2012", "AIK") for sql, params in conn.sql)
+
+
+def test_club_info_is_saved_per_club_and_read_back_with_its_page_parts():
+    conn = FakeConn({"FROM team_info": [{"team_uuid": "u", "owner_instance_id": "saik1_saik", "founded": "1921"}]})
+    store = Store(conn)
+    store.save_club("shl", ClubInfo("u", "saik1_saik", "1921", None, None, None, None, None, None, None, None, None))
+    assert conn.sql[0][0].startswith("INSERT INTO team_info") and "ON CONFLICT (league, team_uuid) DO UPDATE" in conn.sql[0][0]
+    assert store.club_info("shl", "u") == {"team_uuid": "u", "owner_instance_id": "saik1_saik", "founded": "1921"}
+    assert conn.sql[-1][1] == ("shl", "u")
+
+
+def test_clubs_of_a_league_are_the_uuids_of_its_standings():
+    conn = FakeConn({"FROM standing s": [{"team_uuid": "u1"}]})
+    assert Store(conn).club_uuids("sdhl") == ["u1"]
+    assert "s.league = %s" in conn.sql[0][0] and conn.sql[0][1] == ("sdhl",)

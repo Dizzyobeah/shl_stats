@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from counts import TeamAsset
-from models import SWE_LEAGUES, ClubInfo, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import ClubInfo, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def connect() -> psycopg.Connection:
@@ -18,17 +18,25 @@ def connect() -> psycopg.Connection:
 MIGRATIONS = pathlib.Path(__file__).parent / "migrations"
 
 
+LOCK_KEY = 0x686F636B  # a session advisory lock: one instance at a time creates the schema and applies migrations
+
+
 def init(conn: psycopg.Connection) -> list[str]:
-    """Apply schema.sql (idempotent: the tables as they are now) and then every migration not yet applied. Returns the new ones."""
-    conn.execute((pathlib.Path(__file__).parent / "schema.sql").read_text())
-    return migrate(conn, MIGRATIONS)
+    """Apply schema.sql (idempotent: the tables as they are now) and then every migration not yet applied. Returns the new ones.
+    Runs under an advisory lock, so importer instances that start together do not apply a migration twice."""
+    conn.execute("SELECT pg_advisory_lock(%s)", (LOCK_KEY,))
+    try:
+        conn.execute((pathlib.Path(__file__).parent / "schema.sql").read_text())
+        return migrate(conn, MIGRATIONS)
+    finally:
+        conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))
 
 
 def migrate(conn: psycopg.Connection, folder: pathlib.Path) -> list[str]:
     """Run each migrations/NNNN_name.sql once, in name order, each in a transaction with its record in schema_migration.
     A migration that changes what stored data must hold also asks for the reload: it deletes the `loaded` markers of the stages
-    to fetch again and the `last_refresh` state, so the importer refreshes right after start. Otherwise stored data is kept.
-    Only the importer calls this, so there is one writer and no lock."""
+    to fetch again and the `refresh:<league>` states, so the queue refreshes those leagues right after start. Otherwise stored data is kept.
+    Called from db.init under its lock."""
     done = {r["name"] for r in conn.execute("SELECT name FROM schema_migration").fetchall()}
     applied = []
     for path in sorted(folder.glob("*.sql")):
@@ -136,6 +144,24 @@ class Store:
     def set_minutes(self, goalie_id: int, mip_seconds: int | None, valid: bool) -> None:
         self.conn.execute("UPDATE goalie_stat SET mip_seconds = %s, valid_ranking = %s WHERE id = %s", (mip_seconds, valid, goalie_id))
 
+    # ---- the import queue (importer.Worker)
+    def enqueue(self, league: str) -> bool:
+        """Queue a league's refresh unless one is already queued or running. True if this call queued it."""
+        return self.conn.execute("""INSERT INTO import_job (league) VALUES (%s) ON CONFLICT (league) WHERE state IN ('queued', 'running')
+                                    DO NOTHING RETURNING id""", (league,)).fetchone() is not None
+
+    def claim_job(self, worker: str) -> dict | None:
+        """Take the oldest queued job for this worker. Jobs another instance holds are skipped, not waited for; a job left running by a
+        dead instance is taken again after a day. ponytail: a day is the wait, a heartbeat would make it minutes."""
+        return self._one("""UPDATE import_job SET state = 'running', worker = %s, started_at = now(), finished_at = NULL, error = NULL
+                            WHERE id = (SELECT id FROM import_job WHERE state = 'queued' OR (state = 'running' AND started_at < now() - interval '24 hours')
+                                        ORDER BY queued_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
+                            RETURNING id, league""", (worker,))
+
+    def finish_job(self, job_id: int, error: str | None) -> None:
+        self.conn.execute("""UPDATE import_job SET state = CASE WHEN %s::text IS NULL THEN 'done' ELSE 'failed' END, error = %s, finished_at = now()
+                             WHERE id = %s""", (error, error, job_id))
+
     # ---- standings, logos
     def save_standings(self, league: str, season: str, rows: list[Standing]) -> None:
         with self.conn.transaction():
@@ -153,13 +179,14 @@ class Store:
     def has_standings(self, league: str, season: str) -> bool:
         return bool(self._one("SELECT 1 FROM standing WHERE league = %s AND season = %s LIMIT 1", (league, season)))
 
-    def logos_missing(self) -> list[dict]:
-        return self._q("SELECT team_id, logo_url FROM team WHERE logo IS NULL AND logo_url IS NOT NULL")
+    def logos_missing(self, league: str) -> list[dict]:
+        return self._q("""SELECT DISTINCT t.team_id, t.logo_url FROM team t JOIN standing s USING (team_id)
+                          WHERE s.league = %s AND t.logo IS NULL AND t.logo_url IS NOT NULL""", (league,))
 
-    def swe_teams_without_logo(self) -> dict[str, str]:
-        """{team_id: latest name} of the Swehockey-only leagues' clubs that have no logo url yet."""
+    def swe_teams_without_logo(self, league: str) -> dict[str, str]:
+        """{team_id: latest name} of a league's clubs that have no logo url yet (the Swehockey-only leagues' clubs)."""
         rows = self._q("""SELECT DISTINCT ON (s.team_id) s.team_id, s.team_name FROM standing s JOIN team t USING (team_id)
-                          WHERE s.league = ANY(%s) AND t.logo_url IS NULL AND t.logo IS NULL ORDER BY s.team_id, s.season DESC""", (list(SWE_LEAGUES),))
+                          WHERE s.league = %s AND t.logo_url IS NULL AND t.logo IS NULL ORDER BY s.team_id, s.season DESC""", (league,))
         return {r["team_id"]: r["team_name"] for r in rows}
 
     def save_logo_url(self, team_id: str, url: str) -> None:
@@ -313,10 +340,10 @@ class Store:
         return self._q("SELECT * FROM standing WHERE league = %s AND team_id = %s ORDER BY season DESC", (league, team_id))
 
     # ---- games, profiles and game logs (importer)
-    def teams_missing_uuid(self) -> list[dict]:
-        """Seasons (league, season, ssgt) whose standings have a club without a games-module uuid, newest first."""
+    def teams_missing_uuid(self, league: str) -> list[dict]:
+        """A league's seasons (league, season, ssgt) whose standings have a club without a games-module uuid, newest first."""
         return self._q("""SELECT DISTINCT s.league, s.name AS season, s.ssgt FROM season s JOIN standing st ON st.league = s.league AND st.season = s.name
-                          JOIN team t ON t.team_id = st.team_id WHERE t.team_uuid IS NULL AND s.ssgt IS NOT NULL ORDER BY s.name DESC""")
+                          JOIN team t ON t.team_id = st.team_id WHERE s.league = %s AND t.team_uuid IS NULL AND s.ssgt IS NOT NULL ORDER BY s.name DESC""", (league,))
 
     def team_ids_by_uuid(self) -> dict[str, str]:
         return {r["team_uuid"]: r["team_id"] for r in self._q("SELECT team_uuid, team_id FROM team WHERE team_uuid IS NOT NULL")}
@@ -383,19 +410,29 @@ class Store:
         """A closed season the league site never had."""
         self.conn.execute("INSERT INTO season (league, name, state) VALUES (%s, %s, 'closed') ON CONFLICT DO NOTHING", (league, name))
 
-    def save_swe_season(self, league: str, name: str, state: str, regular: int, playoff: int | None) -> None:
-        """A season of a Swehockey-only league. An existing season keeps its state (closing is close_season's job)."""
+    def save_swe_season(self, league: str, name: str, state: str, regular: int, playoff: int | None, series: list[tuple[int, str]] = ()) -> None:
+        """A season of a Swehockey-only league, with its menu of series. An existing season keeps its state (closing is close_season's job)."""
         self.conn.execute("""INSERT INTO season (league, name, state, swe_regular, swe_playoff) VALUES (%s, %s, %s, %s, %s)
                              ON CONFLICT (league, name) DO UPDATE SET swe_regular = EXCLUDED.swe_regular, swe_playoff = EXCLUDED.swe_playoff""",
                           (league, name, state, regular, playoff))
+        if series:
+            self.conn.execute("DELETE FROM swe_series WHERE league = %s AND season = %s", (league, name))
+            for pos, (sid, sname) in enumerate(series):
+                self.conn.execute("INSERT INTO swe_series (league, season, series_id, name, position) VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                                  (league, name, sid, sname, pos))
+
+    def swe_series(self, league: str, season: str | None = None) -> list[dict]:
+        """The series of a league's seasons (one season if given), newest season first, each in menu order."""
+        return self._q("""SELECT season, series_id, name FROM swe_series WHERE league = %s AND (%s::text IS NULL OR season = %s)
+                          ORDER BY season DESC, position""", (league, season, season))
 
     def set_swehockey_ids(self, league: str, name: str, regular: int | None, playoff: int | None) -> None:
         self.conn.execute("UPDATE season SET swe_regular = %s, swe_playoff = %s WHERE league = %s AND name = %s", (regular, playoff, league, name))
 
-    def seasons_without_champion(self) -> list[dict]:
-        return self._q("""SELECT league, name, playoff_ssgt, swe_playoff FROM season WHERE champion_id IS NULL
+    def seasons_without_champion(self, league: str) -> list[dict]:
+        return self._q("""SELECT league, name, playoff_ssgt, swe_playoff FROM season WHERE league = %s AND champion_id IS NULL
                           AND COALESCE(playoff_state, state) = 'closed' AND (playoff_ssgt IS NOT NULL OR swe_playoff IS NOT NULL)
-                          ORDER BY league, name""")
+                          ORDER BY league, name""", (league,))
 
     def set_champion(self, league: str, name: str, team_id: str, team_name: str) -> None:
         self.conn.execute("UPDATE season SET champion_id = %s, champion_name = %s WHERE league = %s AND name = %s", (team_id, team_name, league, name))

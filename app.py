@@ -21,6 +21,7 @@ st.navigation([
     st.Page("top_goalies.py", title="Top goalies", icon="🧤"),
     st.Page("top_goalies_current.py", title="Top goalies (current season)", icon="🧤"),
     st.Page("team_games_page.py", title="Team games", icon="📅"),
+    st.Page("series_page.py", title="Series menu", icon="🌳"),
     st.Page("search_page.py", title="Search", icon="🔎"),
     st.Page("player_page.py", title="Player", url_path="player", visibility="hidden"),
     st.Page("team_page.py", title="Team", url_path="team", visibility="hidden"),

@@ -21,6 +21,14 @@ def test_players_by_team():
     assert [(g.name, g.ranked) for g in swehockey.mark_ranked(goalies)] == [("Klara Peslarova", True), ("Bea Backup", False), ("Sam Solo", True)]
 
 
+def test_players_by_team_reads_the_older_layout_with_gtg_and_ties():
+    skater = row(1, 14, "Gråhns, Stefan", "CE", 39, 14, 21, 35, 100, 26, 28, -2, 1, 1, 5, 0, 137, "10.22", 24, 43, 67, "35.82")
+    goalie = row(1, 1, "Lindberg, Alexander", 45, 40, 38, "2300:10", 90, 900, 990, "90.91", "2.35", 2, 20, 3, 15)
+    skaters, goalies = swehockey.players_by_team('<a id="Rögle BK"> </a><table>' + skater + goalie + "</table>")
+    assert [(s.name, s.gp, s.tp, s.ppg) for s in skaters] == [("Stefan Gråhns", 39, 35, 5)]
+    assert [(g.name, g.gpi, g.w, g.l, g.mip) for g in goalies] == [("Alexander Lindberg", 38, 20, 15, 138010)]
+
+
 def test_standings_skip_spacers_and_stop_before_home_table():
     head = row("RK", "Team", "GP", "W", "T", "L", "GF:GA (GD)", "GD", "TP", "OTW", "OTL", "GWSW", "GWSL")
     page = ("<table>" + row("Standings") + head + row(1, "Brynäs IF", 28, 22, 5, 1, "101:36 (65)", 65, 72, 0, 3, 1, 1) + row("")
@@ -80,6 +88,13 @@ def test_schedule_reads_played_games_with_venue_and_attendance():
                                 venue="Hägglunds Arena", attendance=176)]
 
 
+def test_schedule_gives_a_game_without_a_date_cell_the_date_of_the_day_s_first_row():
+    game = lambda i, teams, extra="": (f"<tr>{extra}<td>19:00</td><td>{teams}</td><td><a href=\"javascript:openonlinewindow('/Game/Events/{i}','')\">2 - 1</a></td>"
+                                       "<td> (1-0, 1-1, 0-0) </td><td>500</td><td>Arena</td></tr>")
+    page = "<table>" + game(1, "A - B", "<td>2021-09-29</td><td>2021-09-29 19:00</td>") + game(2, "C - D") + game(3, "E - F", "<td>2021-09-30</td>") + "</table>"
+    assert [(g.game_uuid, g.played_on) for g in swehockey.schedule(page)] == [("swe:1", "2021-09-29"), ("swe:2", "2021-09-29"), ("swe:3", "2021-09-30")]
+
+
 def test_schedule_reads_the_older_layout_with_time_in_the_date_cell_and_a_round_label():
     tr = ('<tr><td>1</td><td><span title="80002001">2018-03-14 14:00</span></td><td>Brynäs IF - Luleå HF<br /><i>Kvartsfinal 1</i></td>'
           '<td><a href="javascript:openonlinewindow(\'/Game/Events/390781\',\'\')">1&#160;-&#160;8</a></td><td> (1-3, 0-3, 0-2) </td><td>201</td><td>Gavlerinken Arena</td></tr>')
@@ -119,7 +134,7 @@ def test_league_seasons_reads_each_seasons_series_menu_and_keeps_seasons_with_a_
 
     s = Pages(delay=0)
     found = s.league_seasons(SWE_LEAGUES["ndhl_norra"], skip={"2026/2027"})
-    assert found == {"2025/2026": {"regular": 19820, "playoff": None}}  # 2000/01 has no matching series; the skipped season is not fetched
+    assert found == {"2025/2026": {"regular": 19820, "playoff": None, "series": [(19820, "Dam HockeyAllsvenskan Norra"), (19821, "Dam HockeyAllsvenskan Södra")]}}  # 2000/01 has no matching series; the skipped season is not fetched
     assert "/ScheduleAndResults/Overview/20958" in s.fetched and s.fetched.count("/ScheduleAndResults/Overview/20958") == 1
 
 

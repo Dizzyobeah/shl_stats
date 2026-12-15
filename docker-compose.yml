@@ -5,13 +5,16 @@
 # Then add a domain (Dokploy's Domains tab) for the `app` service with container port 8501.
 #
 # Two containers, one image:
-#   importer  loads all seasons at first start, then refreshes the season in progress once a day
+#   importer  1 to 5 workers (`docker compose up -d --scale importer=N`); they share a queue in the database and
+#             load every league (all seasons at first start), then refresh each league once a day, in parallel
 #   app       serves the frontend and only reads the database (named `app` so an existing Dokploy domain keeps working)
 services:
   importer:
     build: .
     command: ["python", "importer.py"]
     restart: unless-stopped
+    deploy:
+      replicas: 1  # 1 to 5; more instances than leagues (9) gain nothing
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL to the Dokploy PostgreSQL connection URL}
     networks: [dokploy-network]

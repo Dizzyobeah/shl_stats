@@ -5,7 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
-from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, club_page_url, league_label, rate, search_html, team_link, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
+from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, SeriesTree, club_page_url, league_label, rate, search_html, team_link, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
 
 
 def test_theme_css_exposes_every_token_as_a_variable():
@@ -258,3 +258,13 @@ def test_leader_pages_describe_a_swehockey_only_league_from_its_own_data():
     for key in SWE_LEAGUES:  # every league has all three texts, so no page raises a KeyError
         LeaderSpec("goalies", False).caption(key, "playoffs", None)
 
+
+
+def test_series_tree_lists_each_seasons_menu_with_kinds_links_and_what_is_read():
+    rows = [{"season": "2024/2025", "series_id": 15986, "name": "HockeyAllsvenskan"}, {"season": "2024/2025", "series_id": 17571, "name": "Slutspel HockeyAllsvenskan"},
+            {"season": "2023/2024", "series_id": 14678, "name": "HockeyAllsvenskan"}]
+    page = SeriesTree(rows, {15986: "regular season", 17571: "playoffs"}).html(THEMES["light"])
+    assert page.index("2024/2025 (2 series)") < page.index("2023/2024 (1 series)")
+    assert 'href="https://stats.swehockey.se/ScheduleAndResults/Overview/17571"' in page and "Playoffs</span> <span class=\"rd\">read as playoffs" in page
+    assert page.count("<details open>") == 1 and "read as" not in page.split("2023/2024")[1]
+    assert SeriesTree([], {}).html(THEMES["light"]) == ""

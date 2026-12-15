@@ -204,3 +204,27 @@ def test_regions_list_the_22_districts_by_region():
     assert list(REGIONS) == ["Region Syd", "Region Väst", "Region Öst", "Region Norr"]
     assert [len(d) for d in REGIONS.values()] == [7, 6, 4, 5]
     assert REGIONS["Region Syd"]["Bohuslän-Dals"] == "BohuslanDals"
+
+
+def test_hockeyallsvenskan_playoffs_are_found_under_every_name_the_menu_has_had():
+    from models import SWE_LEAGUES
+    pick = lambda names: SWE_LEAGUES["hockeyallsvenskan"].series([(f"/x/{i}", n) for i, n in enumerate(names, 1)])
+    assert pick(["HockeyAllsvenskan", "Slutspel HockeyAllsvenskan", "Play Out HockeyAllsvenskan"])["playoff"] == 2
+    assert pick(["Direktkval till SHL", "Play Off inför direktkval", "HockeyAllsvenskan", "HockeyAllsvenska finalen", "HA Slutspelsserien"])["playoff"] == 5
+    assert pick(["Direktkval till SHL", "Play Off inför direktkval till SHL", "HockeyAllsvenskan", 'Final "HockeyAllsvensk Mästare"',
+                 "Slutspel inför Direktkval till SHL"])["playoff"] == 5
+    assert pick(["Kval till HockeyAllsvenskan", "PlayOff-serien", "HockeyAllsvenskan"])["playoff"] == 2
+    assert pick(["HockeyAllsvenskan", "Playoff till Kvalserien", "Kval till HockeyAllsvenskan"]) ["playoff"] == 2
+    assert pick(["HockeyAllsvenskan", "Kval till HockeyAllsvenskan"])["playoff"] is None  # 2005/06 had no playoff
+    assert pick(["HockeyAllsvenskan", "Slutspel HockeyAllsvenskan"])["series"] == [(1, "HockeyAllsvenskan"), (2, "Slutspel HockeyAllsvenskan")]
+
+
+def test_series_kind_names_what_every_series_of_the_menu_is():
+    from models import series_kind
+    names = {"HockeyAllsvenskan": "regular", "Allsvenskan Norra": "regular", "Slutspel HockeyAllsvenskan": "playoff", "HA Slutspelsserien": "playoff",
+             "Slutspelsserien": "playoff", "PlayOff-serien": "playoff", "Playoff till Kvalserien": "playoff", "Play Out HockeyAllsvenskan": "playout",
+             "Play Out HA": "playout", "Direktkval till SHL": "direktkval", "Play Off inför direktkval": "direktkval",
+             "Play Off inför direktkval till SHL": "direktkval", "Slutspel inför Direktkval till SHL": "direktkval",
+             "HockeyAllsvenska finalen": "final", 'Final "HockeyAllsvensk Mästare"': "final", "Kval till HockeyAllsvenskan": "qualification",
+             "Förkval till Kvalserien": "qualification", "Kvalserien Norra till Allsv.": "qualification", "Lag": "other"}
+    assert {n: series_kind(n) for n in names} == names

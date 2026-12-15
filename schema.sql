@@ -176,13 +176,30 @@ CREATE TABLE IF NOT EXISTS team_stat (
 );
 
 -- What the importer has fetched completely for a closed season's stage ('stats' or 'games'; 'champion' on the playoffs).
+-- Every series of a Swehockey-only league's season, as its menu lists them (models.series_kind says what each is), in menu order.
+CREATE TABLE IF NOT EXISTS swe_series (
+  league text NOT NULL, season text NOT NULL, series_id bigint NOT NULL, name text NOT NULL, position bigint NOT NULL,
+  PRIMARY KEY (league, season, series_id)
+);
 -- Closed seasons are final, so they are not fetched again on a restart; active seasons are refreshed daily.
 CREATE TABLE IF NOT EXISTS loaded (
   league text NOT NULL, season text NOT NULL, stage text NOT NULL CHECK (stage IN ('regular', 'playoffs')),
   step text NOT NULL CHECK (step IN ('stats', 'games', 'champion')),
   PRIMARY KEY (league, season, stage, step)
 );
--- When the importer last ran its daily refresh (key 'last_refresh').
+-- The import queue (importer.py Worker): one open job per league (queued or running), taken by one instance at a time.
+CREATE TABLE IF NOT EXISTS import_job (
+  id        bigserial PRIMARY KEY,
+  league    text NOT NULL,
+  state     text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done', 'failed')),
+  worker    text,
+  error     text,
+  queued_at timestamptz NOT NULL DEFAULT now(),
+  started_at timestamptz,
+  finished_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS import_job_open ON import_job (league) WHERE state IN ('queued', 'running');
+-- When each league's refresh last finished (keys 'refresh:<league>').
 CREATE TABLE IF NOT EXISTS import_state (key text PRIMARY KEY, at timestamptz NOT NULL);
 -- Applied migrations (db.migrate): migrations/NNNN_name.sql run once each, after this file. Schema changes that must not repeat on
 -- every start, or that require stored data to be fetched again, go there instead of here.

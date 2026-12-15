@@ -23,6 +23,10 @@ PLAYOFF = re.compile(r"SM[- ]slutspel\b")  # 2020/21 writes it without the hyphe
 SKATER = ("rk", "no", "name", "pos", "gp", "g", "a", "tp", "pim", "plus", "minus", "plus_minus", "gwg", "ppg", "shg", "sog", "sg_pct",
           "fo_won", "fo_lost", "fo", "fo_pct")
 GOALIE = ("rk", "no", "name", "gpt", "gp", "gpi", "mip", "ga", "svs", "sog", "svs_pct", "gaa", "so", "w", "l")
+# Seasons up to 2008/09 (HockeyAllsvenskan 2005/06-2007/08) add games-tied-goals (GTG) for skaters and ties (T) for goalies.
+SKATER_OLD = SKATER[:13] + ("gtg",) + SKATER[13:]
+GOALIE_OLD = GOALIE[:14] + ("t",) + GOALIE[14:]
+LAYOUTS = (SKATER, SKATER_OLD, GOALIE, GOALIE_OLD)
 
 
 @dataclass(frozen=True)
@@ -233,12 +237,12 @@ def players_by_team(page: str) -> tuple[list[SweSkater], list[SweGoalie]]:
         for r in _rows(section):
             if not r or not r[0].isdigit():
                 continue
-            cols = SKATER if len(r) == len(SKATER) else GOALIE if len(r) == len(GOALIE) else None
+            cols = next((c for c in LAYOUTS if len(c) == len(r)), None)
             if cols is None:
                 continue
             x = dict(zip(cols, r))
             row = {k: _int(v) for k, v in x.items() if k not in ("name", "pos", "mip")}
-            if cols is GOALIE:
+            if "gpi" in cols:
                 goalies.append(SweGoalie(team, flip_name(x["name"]), **_only(SweGoalie, row), mip=mip_seconds(x["mip"])))
             else:
                 skaters.append(SweSkater(team, flip_name(x["name"]), **_only(SweSkater, row)))
@@ -284,15 +288,16 @@ def games(page: str) -> list[Game]:
 
 
 def schedule(page: str) -> list[GameRecord]:
-    """The played games of a series' 'Schedule' page: one table row per game with date (and time), 'Home - Away' (playoff rows add
+    """The played games of a series' 'Schedule' page: one table row per game with date (and time; a day's later games may leave the date out), 'Home - Away' (playoff rows add
     the round after a line break), the result linked to /Game/Events/<id>, period scores, attendance and venue. The clubs are left
     unresolved (home_id/away_id None). Hockeyettan's table covers both groups and ends with a 'Group' column, which is not the venue."""
-    out, grouped = [], bool(re.search(r"<th[^>]*>\s*Group\s*</th>", page))
+    out, grouped, day = [], bool(re.search(r"<th[^>]*>\s*Group\s*</th>", page)), None
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
         game_id = re.search(r"/Game/Events/(\d+)", tr)
         raw = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)
         cells = [_text(c) for c in raw]
         date = next((m[1] for c in cells if (m := re.match(r"(\d{4}-\d\d-\d\d)( \d\d:\d\d)?$", c))), None)
+        day = date = date or day  # the date is only printed on a day's first row (HockeyAllsvenskan 2018/19-): later games that day show just the time
         score = next((m for c in cells if (m := re.fullmatch(r"(\d+) - (\d+)", c))), None)
         i = next((i for i, c in enumerate(raw) if re.search(r"\S - \S", _text(re.split(r"<br", c)[0])) and not re.fullmatch(r"\d+ - \d+", cells[i])), None)
         if not (game_id and score and date and i is not None):

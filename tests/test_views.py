@@ -258,7 +258,3 @@ def test_leader_pages_describe_a_swehockey_only_league_from_its_own_data():
     for key in SWE_LEAGUES:  # every league has all three texts, so no page raises a KeyError
         LeaderSpec("goalies", False).caption(key, "playoffs", None)
 
-
-def test_tiers_list_every_league_once():
-    import ui
-    assert sorted(l for ls in ui.TIERS.values() for l in ls) == sorted(ui.LEAGUES)

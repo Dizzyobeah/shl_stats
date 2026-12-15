@@ -121,3 +121,31 @@ def test_league_seasons_reads_each_seasons_series_menu_and_keeps_seasons_with_a_
     found = s.league_seasons(SWE_LEAGUES["ndhl_norra"], skip={"2026/2027"})
     assert found == {"2025/2026": {"regular": 19820, "playoff": None}}  # 2000/01 has no matching series; the skipped season is not fetched
     assert "/ScheduleAndResults/Overview/20958" in s.fetched and s.fetched.count("/ScheduleAndResults/Overview/20958") == 1
+
+
+DISTRICT = """<div class="row"><div class="col-4"><a href="/District/Blekinge/KarlskronaHK/ScheduleAndResults/Schedule/21041">
+<figure style="min-height:100px"><img class="figure-img" style="max-width:150px" src="https://blob.api.swehockey.net/blob/a8aedf24.png" />
+<figcaption class="figure-caption">
+  J&#xE4;msh&#xF6;g Saints Hockeyclub
+</figcaption></figure></a></div>
+<div class="col-4"><figure><img src="https://blob.api.swehockey.net/blob/b2.png" /><figcaption class="figure-caption">Karlskrona HK</figcaption></figure></div></div>"""
+
+
+def test_district_clubs_reads_each_clubs_logo_and_name():
+    assert swehockey.district_clubs(DISTRICT) == [("Jämshög Saints Hockeyclub", "https://blob.api.swehockey.net/blob/a8aedf24.png"),
+                                                  ("Karlskrona HK", "https://blob.api.swehockey.net/blob/b2.png")]
+
+
+def test_clubs_are_read_from_every_district_and_tagged_with_region_and_landskap():
+    class Pages(swehockey.Swehockey):
+        def __init__(self):
+            self.asked = []
+
+        def get(self, path):
+            self.asked.append(path)
+            return DISTRICT
+    swe = Pages()
+    clubs = swe.clubs()
+    assert len(swe.asked) == 22 and swe.asked[0] == "/District/Blekinge"
+    assert (clubs[0].name, clubs[0].region, clubs[0].landskap) == ("Jämshög Saints Hockeyclub", "Region Syd", "Blekinge")
+    assert {c.region for c in clubs} == {"Region Syd", "Region Väst", "Region Öst", "Region Norr"}

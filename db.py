@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from counts import TeamAsset
-from models import ClubInfo, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import SWE_LEAGUES, ClubInfo, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def connect() -> psycopg.Connection:
@@ -155,6 +155,15 @@ class Store:
 
     def logos_missing(self) -> list[dict]:
         return self._q("SELECT team_id, logo_url FROM team WHERE logo IS NULL AND logo_url IS NOT NULL")
+
+    def swe_teams_without_logo(self) -> dict[str, str]:
+        """{team_id: latest name} of the Swehockey-only leagues' clubs that have no logo url yet."""
+        rows = self._q("""SELECT DISTINCT ON (s.team_id) s.team_id, s.team_name FROM standing s JOIN team t USING (team_id)
+                          WHERE s.league = ANY(%s) AND t.logo_url IS NULL AND t.logo IS NULL ORDER BY s.team_id, s.season DESC""", (list(SWE_LEAGUES),))
+        return {r["team_id"]: r["team_name"] for r in rows}
+
+    def save_logo_url(self, team_id: str, url: str) -> None:
+        self.conn.execute("UPDATE team SET logo_url = %s WHERE team_id = %s AND logo_url IS NULL", (url, team_id))
 
     def save_logo(self, team_id: str, content: bytes, mime: str, colour: str) -> None:
         self.conn.execute("UPDATE team SET logo=%s, logo_mime=%s, colour=%s WHERE team_id=%s", (content, mime, colour, team_id))

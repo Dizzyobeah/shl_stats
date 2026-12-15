@@ -138,6 +138,24 @@ class Importer:
             self.store.save_logo(t["team_id"], r.content, MIME.get(ext, "image/png"), brand_colour(r.text) if ext == ".svg" else GREY)
             time.sleep(self.pause * 0.4)
 
+    def import_club_logos(self) -> None:
+        """Logo urls for the Swehockey-only leagues' clubs, by name from the district pages (fetch_logos downloads them). Only fetched
+        while a club lacks one. ponytail: the district page's name must sit inside the table's name ('Piteå' in 'Piteå HC'); a club
+        whose names differ keeps the grey circle, and a short district name can match the wrong club (hand-fix with UPDATE team SET logo_url=…)."""
+        missing = self.store.swe_teams_without_logo()
+        if not missing:
+            return
+        try:
+            clubs = self.swe.clubs()
+        except requests.RequestException as e:
+            print("district clubs skipped:", repr(e), flush=True)
+            return
+        logos = {c.name: c.logo for c in clubs}
+        known = TeamMatcher({n: n for n in logos})
+        for team_id, name in missing.items():
+            if hit := known.match(name):
+                self.store.save_logo_url(team_id, logos[hit])
+
     def swehockey_standings(self, league: str, season: str, series: int) -> list[Standing]:
         """A season's table from Swehockey, with team ids matched to the league's known clubs; a club the league site never had
         gets the id 'swe:<name>' (grey, no logo)."""
@@ -445,6 +463,7 @@ class Importer:
         self._finish()
 
     def _finish(self) -> None:
+        self.import_club_logos()
         self.fetch_logos()
         self.refresh_summaries()
         self.update_champions()

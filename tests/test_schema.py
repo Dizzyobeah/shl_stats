@@ -18,3 +18,9 @@ def test_a_migration_converts_the_existing_int_columns_to_bigint():
 def test_no_rate_or_float_column_in_the_schema():
     sql = (ROOT / "schema.sql").read_text()
     assert re.findall(r"\b(numeric|real|double|float)\b", sql, re.I) == [], "rates are whole hundredths (bigint), not numeric or float"
+
+
+def test_a_league_is_not_limited_to_the_two_with_sites():
+    # Swehockey-only leagues (models.SWE_LEAGUES) use the same tables, so no CHECK may list the league keys; migration 0006 drops it
+    assert "league IN" not in (ROOT / "schema.sql").read_text()
+    assert "DROP CONSTRAINT IF EXISTS season_league_check" in (ROOT / "migrations" / "0006_more_leagues.sql").read_text()

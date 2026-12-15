@@ -40,6 +40,54 @@ LEAGUES = {
 }
 
 
+def pick_series(options: list[tuple[str, str]], regular: re.Pattern, playoff: re.Pattern | None) -> dict[str, int | None]:
+    """The regular-season and playoff series ids among one season's series menu ([(path, name)]): the first name each pattern matches."""
+    out: dict[str, int | None] = {"regular": None, "playoff": None}
+    for path, name in options:
+        for stage, rx in (("regular", regular), ("playoff", playoff)):
+            if rx and out[stage] is None and path.startswith("/") and rx.match(name):
+                out[stage] = int(path.rstrip("/").rsplit("/", 1)[1])
+    return out
+
+
+@dataclass(frozen=True)
+class SweLeague:
+    """A league only stats.swehockey.se has: no league site, no player ids, no logos. `entry` is any of its series pages (its season menu
+    lists every season); `regular` and `playoff` match the names of the series to read among a season's series, so a season without a
+    regular-season match (a league that did not exist yet, or had other groups) is not imported. Groups with separate tables are separate leagues."""
+    key: str
+    label: str
+    title: str
+    since: str            # the first season read, '2005/06'
+    entry: str
+    regular: re.Pattern
+    playoff: re.Pattern | None = None
+
+    @property
+    def heading(self) -> str:
+        return f"{self.title}, {self.since} → now"
+
+    def series(self, options: list[tuple[str, str]]) -> dict[str, int | None]:
+        return pick_series(options, self.regular, self.playoff)
+
+
+def _swe(key: str, label: str, title: str, since: str, entry: int, regular: str, playoff: str | None = None) -> SweLeague:
+    return SweLeague(key, label, title, since, f"/ScheduleAndResults/Overview/{entry}", re.compile(regular, re.I), re.compile(playoff, re.I) if playoff else None)
+
+
+# ponytail: Hockeyettan Västra/Östra (groups until 2024/25), Division 1 A-F (before 2014/15), the playoffs of the two-group leagues (one series
+# for both groups) and the older U19 cups are not read; add a SweLeague (or a playoff pattern) for any of them.
+SWE_LEAGUES = {lg.key: lg for lg in (
+    _swe("hockeyallsvenskan", "HockeyAllsvenskan", "HockeyAllsvenskan (men, tier 2)", "2005/06", 20962, r"HockeyAllsvenskan$", r"Slutspel HockeyAllsvenskan$"),
+    _swe("hockeyettan_norra", "Hockeyettan Norra", "Hockeyettan Norra (men, tier 3)", "2014/15", 21043, r"(ATG )?Hockey ?ettan Norra$"),
+    _swe("hockeyettan_sodra", "Hockeyettan Södra", "Hockeyettan Södra (men, tier 3)", "2014/15", 21044, r"(ATG )?Hockey ?ettan Södra$"),
+    _swe("ndhl_norra", "NDHL Norra", "NDHL Norra (women, tier 2; Dam HockeyAllsvenskan until 2026)", "2021/22", 20958, r"(NDHL|Dam HockeyAllsvenskan) Norra$"),
+    _swe("ndhl_sodra", "NDHL Södra", "NDHL Södra (women, tier 2; Dam HockeyAllsvenskan until 2026)", "2021/22", 20959, r"(NDHL|Dam HockeyAllsvenskan) Södra$"),
+    _swe("u19_norra", "U19 Dam Norra", "U19 Dam Nationell Norra (women, juniors)", "2026/27", 21000, r"U19 Dam Nationell Norra$"),
+    _swe("u19_sodra", "U19 Dam Södra", "U19 Dam Nationell Södra (women, juniors)", "2026/27", 21001, r"U19 Dam Nationell Södra$"),
+)}
+
+
 @dataclass(frozen=True)
 class Game:
     """One played game; the shape both shl.se's games module and Swehockey's pages are turned into."""

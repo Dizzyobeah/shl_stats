@@ -6,7 +6,7 @@ import colorsys
 import pathlib
 import re
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Iterator
@@ -16,7 +16,7 @@ import requests
 import db
 from counts import TeamMatcher
 from league_site import HEADERS, LeagueSite
-from models import LEAGUES, GameRecord, Goalie, Skater, Standing
+from models import LEAGUES, SWE_LEAGUES, GameRecord, Goalie, Skater, Standing
 from playoff import Playoff
 from swehockey import GoalieMatcher, Swehockey, TeamCodes, mark_ranked
 
@@ -184,6 +184,31 @@ class Importer:
         except (requests.RequestException, IndexError, ValueError) as e:
             print(f"{league} Swehockey season discovery failed:", repr(e), flush=True)
 
+    def import_swe_league(self, league: str) -> None:
+        """A Swehockey-only league: add the seasons its name rule finds (the newest is the active one), then each season's table: a closed
+        season once, the active one on every run. A season a newer one has replaced gets its final table and is closed. Never raises."""
+        try:
+            found = self.swe.league_seasons(SWE_LEAGUES[league], skip=self.store.swehockey_done(league))
+            known = self.store.known_seasons(league)
+            newest = max(set(known) | set(found), default=None)
+            for name, ids in found.items():
+                self.store.save_swe_season(league, name, known[name]["state"] if name in known else "active" if name == newest else "closed",
+                                           ids["regular"], ids["playoff"])
+                print("new season" if name not in known else "season", league, name, flush=True)
+        except (requests.RequestException, IndexError, ValueError) as e:
+            print(f"{league} Swehockey season discovery failed, keeping stored seasons:", repr(e), flush=True)
+        for s in self.store.seasons(league):
+            if not s["swe_regular"] or (s["state"] == "closed" and self.store.has_standings(league, s["name"])):
+                continue
+            try:
+                self.store.save_standings(league, s["name"], self.swehockey_standings(league, s["name"], s["swe_regular"]))
+            except requests.RequestException as e:
+                print(league, s["name"], "standings skipped:", repr(e), flush=True)
+                continue
+            if s["state"] == "active" and s["name"] != self.store.newest_season(league):
+                self.store.close_season(league, s["name"])
+            time.sleep(self.pause)
+
     # ---- player stats
     def save_stats(self, kind: type, league: str, season: str, ssgt: str, state: str, stage: str) -> int:
         """Replace one season's skater or goalie stats of one stage with what the league site has now. SDHL's feed has no
@@ -226,7 +251,7 @@ class Importer:
         and never fetched again), an active season on every run. Then fill what the site lacks from Swehockey. A season the API
         cannot serve (SDHL 2014/15 returns HTTP 500) is logged and retried next time, not allowed to stop the others. Newest seasons
         first, so Swehockey team names learned there also name the clubs of older seasons."""
-        codes = {league: TeamCodes() for league in LEAGUES}
+        codes: dict[str, TeamCodes] = defaultdict(TeamCodes)
         for s in self.store.seasons():
             league, name = s["league"], s["name"]
             for stage, ssgt, state, series in stages(s):
@@ -250,8 +275,8 @@ class Importer:
         """The SM champion of each closed final, looked up once (a final with no champion found is final too: 2019/20 had none)."""
         for s in self.store.seasons_without_champion():
             league, name = s["league"], s["name"]
-            if self.store.is_loaded(league, name, "playoffs", "champion"):
-                continue
+            if league in SWE_LEAGUES or self.store.is_loaded(league, name, "playoffs", "champion"):
+                continue  # a Swehockey-only league has no SM final to find
             if (league, name) in NO_CHAMPION:
                 self.store.mark_loaded(league, name, "playoffs", "champion")
                 continue
@@ -283,7 +308,7 @@ class Importer:
     def season_games(self, league: str, season: str, ssgt: str | None, series: int | None, uuids: dict[str, str]) -> list[GameRecord]:
         """A season stage's games with the clubs resolved to team ids: from the league site's games module by club uuid where it
         has one (SHL), else from Swehockey's schedule by club name (SDHL)."""
-        if self.sites[league].league.has_games and ssgt:
+        if league not in SWE_LEAGUES and self.sites[league].league.has_games and ssgt:
             return [replace(g, home_id=uuids.get(g.home_uuid), away_id=uuids.get(g.away_uuid)) for g in self.sites[league].game_records(ssgt)]
         if series:
             matcher = TeamMatcher(self.store.league_teams(league, season))
@@ -315,7 +340,7 @@ class Importer:
         rows give the same team code, otherwise the club of that season's standings whose id is the code or whose name it matches. A code that
         matches no club is left without one and logged."""
         keys = self.store.club_keys()
-        for league in LEAGUES:
+        for league in (*LEAGUES, *SWE_LEAGUES):
             codes = self.store.code_clubs(league)
             for season, code in self.store.rows_without_club(league):
                 key = codes.get(code)
@@ -373,8 +398,8 @@ class Importer:
         """Game-by-game lines per player and season (leagues whose site serves them): stored once for closed seasons, re-fetched
         while the season is active. ponytail: one request per player and season, so the first run takes hours."""
         for s in self.store.seasons():
-            league, name, site = s["league"], s["name"], self.sites[s["league"]]
-            if not site.league.has_game_logs:
+            league, name, site = s["league"], s["name"], self.sites.get(s["league"])
+            if league in SWE_LEAGUES or not site.league.has_game_logs:
                 continue
             for uuid in self.store.players_to_log(league, name, refetch=s["state"] == "active"):
                 try:
@@ -390,10 +415,12 @@ class Importer:
         for league in LEAGUES:
             self.discover_seasons(league)
             self.discover_swehockey(league)
+        for league in SWE_LEAGUES:
+            self.import_swe_league(league)
         for s in self.store.seasons():
             league, name = s["league"], s["name"]
-            if self.store.has_standings(league, name) and s["state"] == "closed":
-                continue
+            if league in SWE_LEAGUES or (self.store.has_standings(league, name) and s["state"] == "closed"):
+                continue  # a Swehockey-only league's tables are loaded by import_swe_league
             try:
                 rows = self.sites[league].standings(s["ssgt"]) if s["ssgt"] else []
                 if not rows and s["swe_regular"] and s["state"] == "closed":  # the site has no table (SDHL 2011/12-2015/16)
@@ -407,11 +434,14 @@ class Importer:
         self._finish()
 
     def daily(self) -> None:
-        """Once a day, per league: pick up new seasons, refresh the season in progress (standings and player stats), new logos."""
+        """Once a day, per league: pick up new seasons, refresh the season in progress (standings and player stats), new logos. The
+        Swehockey-only leagues have no site: their seasons and tables come from import_swe_league, their players from refresh_summaries."""
         for league in LEAGUES:
             self.discover_seasons(league)
             self.discover_swehockey(league)
             self.refresh_active(league)
+        for league in SWE_LEAGUES:
+            self.import_swe_league(league)
         self._finish()
 
     def _finish(self) -> None:

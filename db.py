@@ -100,6 +100,11 @@ class Store:
                           ORDER BY team_id, season DESC""", (league, season, season))
         return {r["team_id"]: r["team_name"] for r in rows}
 
+    def club_ids(self, league: str) -> dict[str, str]:
+        """{club key: team id} of a league's clubs; the key is what stat rows carry as team_uuid (a club without a site uuid uses its team id)."""
+        rows = self._q("""SELECT team_id, COALESCE(team_uuid, team_id) AS club FROM team WHERE team_id IN (SELECT team_id FROM standing WHERE league = %s)""", (league,))
+        return {r["club"]: r["team_id"] for r in rows}
+
     # ---- stats (importer)
     def replace_stats(self, kind: type, league: str, season: str, stage: str, rows: list) -> None:
         """Replace one season's stats of one stage (kind = Skater or Goalie) with `rows`."""
@@ -368,6 +373,12 @@ class Store:
     def add_swehockey_season(self, league: str, name: str) -> None:
         """A closed season the league site never had."""
         self.conn.execute("INSERT INTO season (league, name, state) VALUES (%s, %s, 'closed') ON CONFLICT DO NOTHING", (league, name))
+
+    def save_swe_season(self, league: str, name: str, state: str, regular: int, playoff: int | None) -> None:
+        """A season of a Swehockey-only league. An existing season keeps its state (closing is close_season's job)."""
+        self.conn.execute("""INSERT INTO season (league, name, state, swe_regular, swe_playoff) VALUES (%s, %s, %s, %s, %s)
+                             ON CONFLICT (league, name) DO UPDATE SET swe_regular = EXCLUDED.swe_regular, swe_playoff = EXCLUDED.swe_playoff""",
+                          (league, name, state, regular, playoff))
 
     def set_swehockey_ids(self, league: str, name: str, regular: int | None, playoff: int | None) -> None:
         self.conn.execute("UPDATE season SET swe_regular = %s, swe_playoff = %s WHERE league = %s AND name = %s", (regular, playoff, league, name))

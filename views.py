@@ -11,7 +11,7 @@ import pandas as pd
 
 from counts import GoalieBook, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title
 from urllib.parse import quote
-from models import LEAGUES, GameRecord, GoalieGame, SkaterGame
+from models import LEAGUES, SWE_LEAGUES, GameRecord, GoalieGame, SkaterGame
 
 FONT = '"Optimistic VF",Montserrat,Helvetica,Arial,"Noto Sans",sans-serif'
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
@@ -69,11 +69,12 @@ def whole(df: pd.DataFrame) -> pd.DataFrame:
     return df.astype({c: "Int64" for c in cols}) if cols else df
 
 
-def html_table(df: pd.DataFrame, theme: Theme, links: dict[str, list[str | None]] | None = None) -> str:
+def html_table(df: pd.DataFrame, theme: Theme, links: dict[str, list[str | None]] | None = None, markup: dict[str, list[str]] | None = None) -> str:
     """A table as HTML for st.html (not iframed, so its styles are scoped to .lt): click a header to sort, numbers right-aligned.
     `links` maps a column to one href per row (None for no link): the cell's text becomes that link, in the same window.
+    `markup` maps a column to ready-made cell HTML per row (already escaped), for a cell with several links.
     A 'Foto' column holds picture URLs. The sort script is keyed by the table's content, so two tables on one page do not clash."""
-    links = links or {}
+    links, markup = links or {}, markup or {}
     df = whole(df)
     tid = "t" + hashlib.md5(df.to_json().encode()).hexdigest()[:10]
     head = "".join(f'<th class="s">{html.escape(str(h))}</th>' for h in df.columns)
@@ -85,7 +86,7 @@ def html_table(df: pd.DataFrame, theme: Theme, links: dict[str, list[str | None]
             if col == "Foto":
                 cells.append(f'<td><img src="{html.escape(text)}"></td>' if text else "<td></td>")
                 continue
-            label = html.escape(text)
+            label = markup[col][i] if col in markup else html.escape(text)
             if col in links and links[col][i]:
                 label = f'<a href="{html.escape(links[col][i])}">{label}</a>'
             cls = ' class="n"' if isinstance(v, numbers.Number) and not isinstance(v, bool) else ""
@@ -129,8 +130,8 @@ class CareerTable:
     """A leaders table: COLUMNS is [(header, getter)]; the frame is one column per entry."""
     COLUMNS: tuple = ()
 
-    def __init__(self, careers: list, league: str | None = None, photos: dict[str, str] | None = None) -> None:
-        self.careers, self.league, self.photos = careers, league, photos or {}
+    def __init__(self, careers: list, league: str | None = None, photos: dict[str, str] | None = None, club_ids: dict[str, str] | None = None) -> None:
+        self.careers, self.league, self.photos, self.club_ids = careers, league, photos or {}, club_ids or {}
 
     def frame(self) -> pd.DataFrame:
         df = pd.DataFrame({head: [get(c) for c in self.careers] for head, get in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
@@ -141,7 +142,13 @@ class CareerTable:
     def html(self, theme: Theme) -> str:
         """The table as HTML for st.html; with a league, each name links to the player's page, in the same window."""
         links = {"Spelare": [player_link(self.league, c.uuid) if c.uuid else None for c in self.careers]} if self.league else None
-        return html_table(self.frame(), theme, links)
+        markup = {"LAG": [self._clubs_html(c) for c in self.careers]} if self.league else None
+        return html_table(self.frame(), theme, links, markup)
+
+    def _clubs_html(self, career) -> str:
+        """The team codes of a career, each linked to the club's page for the latest season the player was there when it has one."""
+        linked = {code: team_link(self.league, self.club_ids[key], season) for code, key, season in career.clubs if key in self.club_ids}
+        return ", ".join(f'<a href="{html.escape(linked[t])}">{html.escape(t)}</a>' if t in linked else html.escape(t) for t in career.teams)
 
 
 def player_link(league: str, uuid: str) -> str:
@@ -177,6 +184,11 @@ class RowTable:
     def frame(self) -> pd.DataFrame:
         get = lambda col, r: col(r) if callable(col) else r.get(col)
         return whole(pd.DataFrame({head: [get(col, r) for r in self.rows] for head, col in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS]))
+
+    def html(self, theme: Theme, league: str, club_ids: dict[str, str]) -> str:
+        """The table as HTML for st.html; in a table with a 'Lag' column each club links to its page for that row's season (when it has one)."""
+        links = {"Lag": [team_link(league, club_ids[r["team_uuid"]], r["season"]) if r.get("team_uuid") in club_ids else None for r in self.rows]}
+        return html_table(self.frame(), theme, links)
 
 
 _toi = lambda r: _mmss(r.get("toi_seconds"))
@@ -258,6 +270,9 @@ class PlayerView:
     def seasons(self) -> pd.DataFrame:
         return (GoalieSeasons if self.goalie else SkaterSeasons)(self.rows).frame()
 
+    def seasons_html(self, theme: Theme, league: str, club_ids: dict[str, str]) -> str:
+        return (GoalieSeasons if self.goalie else SkaterSeasons)(self.rows).html(theme, league, club_ids)
+
     def seasons_list(self) -> list[str]:
         """Seasons of the game log, newest first."""
         return sorted({r["season"] for r in self.log_rows}, reverse=True)
@@ -274,6 +289,12 @@ GOALIE_RULE = {"shl": "Ranked by SVS% among goalies with enough ice time (shl.se
 GOALIE_START = {"shl": "2000/01 (shl.se from 2006/07, stats.swehockey.se before that)",
                 "sdhl": "2011/12 (sdhl.se from 2016/17, stats.swehockey.se before that and for every season's minutes)"}
 SDHL_BLANKS = "SDHL has no time-on-ice, hit or blocked-shot data, so those columns are blank"
+# The Swehockey-only leagues (models.SWE_LEAGUES): every number is Swehockey's, with its minutes-based 40% goalie rule and no time-on-ice or hits.
+NAMES |= {k: lg.label for k, lg in SWE_LEAGUES.items()}
+GOALIE_RULE |= {k: GOALIE_RULE["sdhl"] for k in SWE_LEAGUES}
+GOALIE_START |= {k: f"{lg.since} (stats.swehockey.se)" for k, lg in SWE_LEAGUES.items()}
+BLANKS = {"sdhl": SDHL_BLANKS} | {k: "stats.swehockey.se has no time-on-ice, hit or blocked-shot data, so those columns are blank" for k in SWE_LEAGUES}
+CAREER_NOTE = {"sdhl": "seasons before 2016/17 come partly from stats.swehockey.se"} | {k: "every season comes from stats.swehockey.se" for k in SWE_LEAGUES}
 
 
 @dataclass(frozen=True)
@@ -291,19 +312,20 @@ class LeaderSpec:
                 f"{NAMES[league]}{', playoffs' if stage == 'playoffs' else ''}")
 
     def caption(self, league: str, stage: str, season: str | None) -> str:
-        label, sdhl = STAGE[stage], league == "sdhl"
+        label, blanks = STAGE[stage], BLANKS.get(league)
         if self.kind == "players" and self.current:
-            return f"{label} totals for {season}. Updated daily. Click a column to re-sort." + (f" {SDHL_BLANKS}." if sdhl else "")
+            return f"{label} totals for {season}. Updated daily. Click a column to re-sort." + (f" {blanks}." if blanks else "")
         if self.kind == "players":
             return (f"{label} career totals across all seasons with recorded stats. Updated daily. Click a column to re-sort. "
                     "Seasons before the player-id era are matched by name, so namesakes may be combined."
-                    + (f" {SDHL_BLANKS}; seasons before 2016/17 come partly from stats.swehockey.se." if sdhl else ""))
+                    + (f" {blanks}; {CAREER_NOTE[league]}." if blanks else ""))
         if self.current:
             return f"{label} totals for {season}. {GOALIE_RULE[league]} Updated daily."
         return f"{label} career totals. {GOALIE_RULE[league]} Goalie statistics start in {GOALIE_START[league]}. Updated daily."
 
-    def table(self, careers: list[SkaterCareer] | list[GoalieCareer], league: str | None = None, photos: dict[str, str] | None = None) -> CareerTable:
-        return (SkaterTable if self.kind == "players" else GoalieTable)(careers, league, photos)
+    def table(self, careers: list[SkaterCareer] | list[GoalieCareer], league: str | None = None, photos: dict[str, str] | None = None,
+              club_ids: dict[str, str] | None = None) -> CareerTable:
+        return (SkaterTable if self.kind == "players" else GoalieTable)(careers, league, photos, club_ids)
 
 
 class TitleChart:
@@ -336,9 +358,9 @@ html,body{{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(-
 </style><div id="c">{"".join(self._row(t) for t in self.board)}</div>"""
 
 
-def team_link(league: str, team_id: str) -> str:
-    """Path of a club's page (team_page.py, url_path 'team')."""
-    return f"/team?league={league}&id={team_id}"
+def team_link(league: str, team_id: str, season: str | None = None) -> str:
+    """Path of a club's page (team_page.py, url_path 'team'); with a season, the page opens that season's players."""
+    return f"/team?league={league}&id={quote(team_id, safe='')}" + (f"&season={quote(season, safe='')}" if season else "")
 
 
 def season_link(league: str, name: str) -> str:
@@ -448,3 +470,8 @@ def search_html(hits: list, theme: Theme) -> str:
         return ""
     return (f'<style>.sr{{{theme.variables()}font-family:{FONT};color:var(--fg)}} .sr a{{color:var(--accent);text-decoration:none}}'
             f' .sr a:hover{{text-decoration:underline}} .sr li{{margin:.3rem 0}}</style><div class="sr">{"".join(parts)}</div>')
+
+
+def league_label(key: str | None, leagues: dict[str, str]) -> str | None:
+    """The sidebar label of the league a link names (?league=sdhl -> 'SDHL'); None for an unknown or missing key."""
+    return next((label for label, k in leagues.items() if k == key), None)

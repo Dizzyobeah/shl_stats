@@ -5,7 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
-from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, club_page_url, rate, search_html, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
+from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, club_page_url, league_label, rate, search_html, team_link, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
 
 
 def test_theme_css_exposes_every_token_as_a_variable():
@@ -221,3 +221,44 @@ def test_career_rates_are_whole_hundredths_all_the_way_to_the_table():
     g = GoalieCareer("Gus", ["X"], gp=3, gpi=3, svs=70, ga=10, mip_seconds=3661, svs_pct=8751, gaa=123, qualified=True, rank=1)
     frame = GoalieTable([g]).frame()
     assert frame.loc[0, "SVS%"] == 87.51 and frame.loc[0, "GAA"] == 1.23
+
+
+def test_team_links_carry_the_season_so_the_club_page_opens_that_seasons_players():
+    assert team_link("shl", "SAIK", "2025/2026") == "/team?league=shl&id=SAIK&season=2025%2F2026"
+    assert team_link("shl", "SAIK") == "/team?league=shl&id=SAIK"
+
+
+def test_leader_team_cells_link_each_club_to_its_page_for_the_season():
+    ann = SkaterCareer("Ann", ["SKE", "HV71"], gp=2, clubs=[("SKE", "c1", "2025/2026"), ("HV71", "c2", "2024/2025")])
+    page = SkaterTable([ann], "shl", None, club_ids={"c1": "SAIK"}).html(THEME)
+    assert '<a href="/team?league=shl&amp;id=SAIK&amp;season=2025%2F2026">SKE</a>' in page
+    assert "HV71" in page and '>HV71</a>' not in page  # a club with no page of its own stays plain text
+
+
+def test_player_season_table_links_each_club_for_that_row_season():
+    rows = [{"season": "2024/2025", "stage": "regular", "team_code": "SKE", "team_uuid": "c1", "gp": 5, "g": 1, "a": 1, "tp": 2, "pim": 0, "plus_minus": 0, "sog": 3, "toi_seconds": None},
+            {"season": "2023/2024", "stage": "regular", "team_code": "XXX", "team_uuid": "gone", "gp": 4, "g": 0, "a": 0, "tp": 0, "pim": 0, "plus_minus": 0, "sog": 1, "toi_seconds": None}]
+    page = SkaterSeasons(rows).html(THEME, "shl", {"c1": "SAIK"})
+    assert '<a href="/team?league=shl&amp;id=SAIK&amp;season=2024%2F2025">SKE</a>' in page and ">XXX</a>" not in page and "XXX" in page
+
+
+def test_league_label_of_a_link_picks_the_sidebar_entry_for_that_league():
+    leagues = {"SHL": "shl", "SDHL": "sdhl"}
+    assert league_label("sdhl", leagues) == "SDHL" and league_label("shl", leagues) == "SHL"
+    assert league_label("nope", leagues) is None and league_label(None, leagues) is None
+
+
+def test_leader_pages_describe_a_swehockey_only_league_from_its_own_data():
+    from models import SWE_LEAGUES
+    assert LeaderSpec("players", False).title("ndhl_norra", "regular") == "Top players, all time (by TP): NDHL Norra"
+    cap = LeaderSpec("players", True).caption("hockeyallsvenskan", "regular", "2026/2027")
+    assert "no time-on-ice" in cap and "stats.swehockey.se" in cap
+    assert "start in 2021/22 (stats.swehockey.se)" in LeaderSpec("goalies", False).caption("ndhl_sodra", "regular", None)
+    assert "over 40% of their team's game time" in LeaderSpec("goalies", True).caption("u19_norra", "regular", "2026/2027")
+    for key in SWE_LEAGUES:  # every league has all three texts, so no page raises a KeyError
+        LeaderSpec("goalies", False).caption(key, "playoffs", None)
+
+
+def test_tiers_list_every_league_once():
+    import ui
+    assert sorted(l for ls in ui.TIERS.values() for l in ls) == sorted(ui.LEAGUES)

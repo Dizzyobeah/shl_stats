@@ -19,9 +19,9 @@ import requests
 import db
 from counts import TeamMatcher
 from league_site import HEADERS, LeagueSite
-from models import LEAGUES, SWE_LEAGUES, GameRecord, Goalie, Skater, Standing
+from models import LEAGUES, SWE_LEAGUES, GameRecord, Goalie, Skater, Standing, extra_series
 from playoff import Playoff
-from swehockey import GoalieMatcher, Swehockey, TeamCodes, mark_ranked
+from swehockey import GoalieMatcher, SweGoalie, SweSkater, Swehockey, TeamCodes, mark_ranked
 
 # Finals that were stopped (COVID-19): SDHL's ended after one game. SHL 2019/20 played no playoffs, so it needs no entry.
 NO_CHAMPION = {("sdhl", "2019/2020")}
@@ -58,10 +58,20 @@ def refresh_due(last: datetime | None, now: datetime) -> bool:
     return last is None or now - last >= REFRESH_EVERY
 
 
-def stages(season: dict) -> Iterator[tuple[str, str | None, str, int | None]]:
-    """A season's two stages as (stage, league-site id, state, Swehockey series id)."""
-    yield "regular", season["ssgt"], season["state"], season["swe_regular"]
-    yield "playoffs", season["playoff_ssgt"], season["playoff_state"] or season["state"], season["swe_playoff"]
+SITE_STAGES = ("regular", "playoffs")  # the stages the league site serves; any other stage is read from Swehockey only
+
+
+def stages(season: dict, extra: dict[str, list[int]] | None = None) -> Iterator[tuple[str, str | None, str, list[int]]]:
+    """A season's stages as (stage, league-site id, state, Swehockey series ids): the regular season and the playoffs, then each
+    series in `extra` (a Swehockey-only league's series read as stages of their own, see models.extra_series)."""
+    yield "regular", season["ssgt"], season["state"], _one(season["swe_regular"])
+    yield "playoffs", season["playoff_ssgt"], season["playoff_state"] or season["state"], _one(season["swe_playoff"])
+    for stage, ids in (extra or {}).items():
+        yield stage, None, season["state"], ids
+
+
+def _one(series: int | None) -> list[int]:
+    return [series] if series else []
 
 
 @dataclass(frozen=True)
@@ -246,7 +256,40 @@ class Importer:
         self.store.replace_stats(kind, league, season, stage, rows)
         return len(rows)
 
-    def fill_from_swehockey(self, league: str, season: str, stage: str, series: int | None, codes: TeamCodes) -> bool:
+    def players_of(self, series: list[int]) -> tuple[list[SweSkater], list[SweGoalie]]:
+        """The skaters and goalies of each series, goalies ranked by Swehockey's 40% rule within their own series."""
+        skaters, goalies = [], []
+        for sid in series:
+            sk, gk = self.swe.players(sid)
+            skaters += sk
+            goalies += mark_ranked(gk)
+        return skaters, goalies
+
+    def replace_from_swehockey(self, league: str, season: str, stage: str, series: list[int], codes: TeamCodes) -> bool:
+        """A series read as a stage of its own (a final, a direct qualification, a play-out, a qualification): all its rows come from
+        Swehockey, so the stage is replaced from all of its series on every run. Its clubs keep Swehockey's full names: the stage has
+        no league-site rows to learn the short codes from. Returns False if Swehockey could not be read (the caller tries again)."""
+        try:
+            skaters, goalies = self.players_of(series)
+        except requests.RequestException as e:
+            print(league, season, stage, "Swehockey skipped:", repr(e), flush=True)
+            return False
+        with self.store.transaction():
+            self.store.replace_stats(Skater, league, season, stage, [Skater.from_swehockey(x, codes(x.team)) for x in skaters])
+            self.store.replace_stats(Goalie, league, season, stage, [Goalie.from_swehockey(x, codes(x.team)) for x in goalies])
+        print(league, season, stage, "Swehockey:", len(skaters), "skaters,", len(goalies), "goalies", flush=True)
+        return True
+
+    def extra_stages(self, league: str, season: dict) -> dict[str, list[int]]:
+        """The series a Swehockey-only league reads as stages of their own, from the season's stored menu (none for other leagues)."""
+        lg = SWE_LEAGUES.get(league)
+        if not lg or not lg.extra_kinds:
+            return {}
+        taken = {x for x in (season["swe_regular"], season["swe_playoff"]) if x}
+        menu = [(r["series_id"], r["name"]) for r in self.store.swe_series(league, season["name"])]
+        return extra_series(menu, lg.extra_kinds, taken)
+
+    def fill_from_swehockey(self, league: str, season: str, stage: str, series: list[int], codes: TeamCodes) -> bool:
         """Fill one season and stage from Swehockey's 'Players By Team' page where the league site left it empty: skaters or goalies
         it has no rows for, and goalie minutes it lacks (all of SDHL), which also set valid_ranking by Swehockey's 40% rule.
         The page is fetched only while something is missing. `codes` maps Swehockey team names to site team codes, across seasons.
@@ -257,12 +300,11 @@ class Importer:
         if not series or not gaps.any:
             return True
         try:
-            skaters, goalies = self.swe.players(series)
+            skaters, goalies = self.players_of(series)
         except requests.RequestException as e:
             print(league, season, stage, "Swehockey skipped:", repr(e), flush=True)
             return False
         codes.learn(skaters + goalies, s.site_names(league, season, stage))
-        goalies = mark_ranked(goalies)
         with s.transaction():
             if gaps.needs_skaters:
                 s.insert_stats(league, season, stage, [Skater.from_swehockey(x, codes(x.team)) for x in skaters])
@@ -275,27 +317,30 @@ class Importer:
         return True
 
     def refresh_summaries(self, league: str) -> None:
-        """Fetch skater and goalie stats (regular season and playoffs) of each stage: a closed stage once (then it is marked loaded
-        and never fetched again), an active season on every run. Then fill what the site lacks from Swehockey. A season the API
-        cannot serve (SDHL 2014/15 returns HTTP 500) is logged and retried next time, not allowed to stop the others. Newest seasons
-        first, so Swehockey team names learned there also name the clubs of older seasons."""
+        """Fetch skater and goalie stats of each stage (regular season, playoffs, and any series read as a stage of its own): a closed
+        stage once (then it is marked loaded and never fetched again), an active season on every run. Then fill what the site lacks
+        from Swehockey. A season the API cannot serve (SDHL 2014/15 returns HTTP 500) is logged and retried next time, not allowed to
+        stop the others. Newest seasons first, so Swehockey team names learned there also name the clubs of older seasons."""
         codes = TeamCodes()
         for s in self.store.seasons(league):
             name = s["name"]
-            for stage, ssgt, state, series in stages(s):
+            for stage, ssgt, state, series in stages(s, self.extra_stages(league, s)):
                 if state == "closed" and self.store.is_loaded(league, name, stage, "stats"):
                     continue
-                complete = self.fill_from_swehockey(league, name, stage, series, codes) if not ssgt else True
-                for kind in (Skater, Goalie) if ssgt else ():
-                    try:
-                        print(league, name, stage, kind.TABLE, self.save_stats(kind, league, name, ssgt, state, stage), "rows", flush=True)
-                    except requests.RequestException as e:
-                        complete = False
-                        print(league, name, stage, kind.TABLE, "unavailable on the league site:",
-                              e.response.status_code if getattr(e, "response", None) is not None else e, flush=True)
-                    time.sleep(self.pause)
-                if ssgt:
-                    complete = self.fill_from_swehockey(league, name, stage, series, codes) and complete
+                if stage not in SITE_STAGES:
+                    complete = self.replace_from_swehockey(league, name, stage, series, codes)
+                else:
+                    complete = self.fill_from_swehockey(league, name, stage, series, codes) if not ssgt else True
+                    for kind in (Skater, Goalie) if ssgt else ():
+                        try:
+                            print(league, name, stage, kind.TABLE, self.save_stats(kind, league, name, ssgt, state, stage), "rows", flush=True)
+                        except requests.RequestException as e:
+                            complete = False
+                            print(league, name, stage, kind.TABLE, "unavailable on the league site:",
+                                  e.response.status_code if getattr(e, "response", None) is not None else e, flush=True)
+                        time.sleep(self.pause)
+                    if ssgt:
+                        complete = self.fill_from_swehockey(league, name, stage, series, codes) and complete
                 if state == "closed" and complete:
                     self.store.mark_loaded(league, name, stage, "stats")
 
@@ -333,22 +378,20 @@ class Importer:
                 print(r["league"], r["season"], "team uuids skipped:", repr(e), flush=True)
             time.sleep(self.pause)
 
-    def season_games(self, league: str, season: str, ssgt: str | None, series: int | None, uuids: dict[str, str]) -> list[GameRecord]:
+    def season_games(self, league: str, season: str, ssgt: str | None, series: list[int], uuids: dict[str, str]) -> list[GameRecord]:
         """A season stage's games with the clubs resolved to team ids: from the league site's games module by club uuid where it
         has one (SHL), else from Swehockey's schedule by club name (SDHL)."""
         if league not in SWE_LEAGUES and self.sites[league].league.has_games and ssgt:
             return [replace(g, home_id=uuids.get(g.home_uuid), away_id=uuids.get(g.away_uuid)) for g in self.sites[league].game_records(ssgt)]
-        if series:
-            matcher = TeamMatcher(self.store.league_teams(league, season))
-            return [replace(g, home_id=matcher.match(g.home_name), away_id=matcher.match(g.away_name)) for g in self.swe.schedule(series)]
-        return []
+        matcher = TeamMatcher(self.store.league_teams(league, season))
+        return [replace(g, home_id=matcher.match(g.home_name), away_id=matcher.match(g.away_name)) for sid in series for g in self.swe.schedule(sid)]
 
     def import_games(self, league: str) -> None:
         """Every game of each season and stage; closed ones already stored are final, the rest is replaced."""
         uuids = self.store.team_ids_by_uuid()
         for s in self.store.seasons(league):
             name = s["name"]
-            for stage, ssgt, state, series in stages(s):
+            for stage, ssgt, state, series in stages(s, self.extra_stages(league, s)):
                 if state == "closed" and self.store.is_loaded(league, name, stage, "games"):
                     continue
                 try:
@@ -438,6 +481,27 @@ class Importer:
                 time.sleep(self.pause)
 
     # ---- runs
+    def series_tables(self, league: str) -> None:
+        """The tables of a Swehockey-only league's series read as stages of their own (a qualifier's table). A closed season's table
+        is stored once; the others are asked for on every run (an empty page is not stored, so it is asked again: ponytail, a few
+        requests a day). A failed fetch is logged and tried on the next run."""
+        for s in self.store.seasons(league):
+            for stage, _, state, ids in stages(s, self.extra_stages(league, s)):
+                if stage in SITE_STAGES:
+                    continue
+                for sid in ids:
+                    if state == "closed" and self.store.has_swe_table(league, s["name"], sid):
+                        continue
+                    try:
+                        rows = self.swe.standings(sid)
+                    except requests.RequestException as e:
+                        print(league, s["name"], sid, "table skipped:", repr(e), flush=True)
+                        continue
+                    if rows:
+                        self.store.save_swe_table(league, s["name"], sid, rows)
+                        print(league, s["name"], sid, len(rows), "table rows", flush=True)
+                    time.sleep(self.pause)
+
     def league_standings(self, league: str) -> None:
         """Each season's table from the league site (Swehockey where the site has none): a closed season once, the season in progress
         on every run. A failed fetch is logged and tried again on the next refresh."""
@@ -468,6 +532,7 @@ class Importer:
         self.import_club_logos(league)
         self.fetch_logos(league)
         self.refresh_summaries(league)
+        self.series_tables(league)
         self.update_champions(league)
         self.fill_team_uuids(league)
         self.fill_row_clubs(league)

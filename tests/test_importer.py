@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from importer import ChampionFinder, Importer, StatGaps, brand_colour, refresh_due
+from importer import ChampionFinder, Importer, StatGaps, brand_colour, refresh_due, stages
 from models import LEAGUES, ClubInfo, Game, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
 
@@ -127,22 +127,22 @@ GOALIES = [SweGoalie("Alpha HC", "Gus", gpi=4, mip=7200)]
 
 def test_fill_inserts_what_the_league_site_lacks_with_learned_team_codes():
     store, codes = FakeStore((0, 0, 0)), TeamCodes()
-    importer(store, FakeSwe(SKATERS, GOALIES)).fill_from_swehockey("shl", "2000/2001", "regular", 5, codes)
+    importer(store, FakeSwe(SKATERS, GOALIES)).fill_from_swehockey("shl", "2000/2001", "regular", [5], codes)
     assert store.written == [("Skater", ["ALP"]), ("Goalie", ["ALP"])]  # Ann is on the site as ALP, so is her team's code for Gus
-    assert importer(FakeStore((0, 0, 0)), FakeSwe(SKATERS, GOALIES)).fill_from_swehockey("shl", "s", "regular", 5, TeamCodes()) is True
+    assert importer(FakeStore((0, 0, 0)), FakeSwe(SKATERS, GOALIES)).fill_from_swehockey("shl", "s", "regular", [5], TeamCodes()) is True
     assert store.minutes == []
 
 
 def test_fill_only_sets_minutes_when_goalies_exist_without_them():
     store = FakeStore((5, 1, 0))
-    importer(store, FakeSwe(SKATERS, GOALIES)).fill_from_swehockey("sdhl", "2020/2021", "regular", 5, TeamCodes({"Alpha HC": "ALP"}))
+    importer(store, FakeSwe(SKATERS, GOALIES)).fill_from_swehockey("sdhl", "2020/2021", "regular", [5], TeamCodes({"Alpha HC": "ALP"}))
     assert store.written == [] and store.minutes == [(9, 7200, True)]
 
 
 def test_fill_does_nothing_when_nothing_is_missing_or_no_series():
     swe = FakeSwe(SKATERS, GOALIES)
-    importer(FakeStore((5, 2, 2)), swe).fill_from_swehockey("shl", "s", "regular", 5, TeamCodes())
-    importer(FakeStore((0, 0, 0)), swe).fill_from_swehockey("shl", "s", "regular", None, TeamCodes())
+    importer(FakeStore((5, 2, 2)), swe).fill_from_swehockey("shl", "s", "regular", [5], TeamCodes())
+    importer(FakeStore((0, 0, 0)), swe).fill_from_swehockey("shl", "s", "regular", [], TeamCodes())
     assert swe.asked == 0
 
 
@@ -652,7 +652,7 @@ class RecordingImporter(Importer):
         super().__init__(store, {}, FakeSwehockey(), pause=0)
         self.ran, self.fail = [], fail
         for step in ("discover_seasons", "discover_swehockey", "league_standings", "import_swe_league", "import_club_logos", "fetch_logos",
-                     "refresh_summaries", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
+                     "refresh_summaries", "series_tables", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
                      "import_clubs", "import_profiles", "import_game_logs"):
             setattr(self, step, (lambda name: lambda league: self._step(name, league))(step))
 
@@ -667,7 +667,7 @@ def test_import_league_runs_the_steps_of_a_site_league_then_marks_its_refresh():
     imp = RecordingImporter(store)
     imp.import_league("shl")
     assert [s for s, _ in imp.ran] == ["discover_seasons", "discover_swehockey", "league_standings", "import_club_logos", "fetch_logos",
-                                       "refresh_summaries", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games",
+                                       "refresh_summaries", "series_tables", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games",
                                        "import_team_stats", "import_clubs", "import_profiles", "import_game_logs"]
     assert {l for _, l in imp.ran} == {"shl"} and store.states == {"refresh:shl": NOW}
 
@@ -720,3 +720,146 @@ def test_two_workers_on_one_queue_never_take_the_same_league():
     assert [j["worker"] for j in store.jobs[:2]] == ["w1", "w2"] and store.jobs[2]["state"] == "queued"
     assert sorted(j["league"] for j in store.jobs[:2]) == ["sdhl", "shl"]
 
+
+
+def test_stages_list_the_series_read_as_stages_of_their_own_after_regular_season_and_playoffs():
+    s = swe_season("2018/2019", "closed", 9168, swe_playoff=9426)
+    assert list(stages(s, {"final": [9425], "direktkval": [9428, 9429]})) == [
+        ("regular", None, "closed", [9168]), ("playoffs", None, "closed", [9426]),
+        ("final", None, "closed", [9425]), ("direktkval", None, "closed", [9428, 9429])]
+    assert list(stages(swe_season("2025/2026", "closed", None))) == [("regular", None, "closed", []), ("playoffs", None, "closed", [])]
+
+
+class SeriesStore(LoadStore):
+    """A Swehockey-only league's store with a season's stored menu, recording each replaced stage with its rows' clubs."""
+
+    def __init__(self, seasons, menu=(), loaded=()):
+        super().__init__(seasons, loaded)
+        self.menu, self.replaced_rows = list(menu), []
+
+    def swe_series(self, league, season):
+        return [{"series_id": sid, "name": name} for sid, name in self.menu]
+
+    def replace_stats(self, kind, league, season, stage, rows):
+        self.replaced_rows.append((stage, kind.__name__, [r.team_code for r in rows]))
+
+
+class SeriesSwe:
+    """Swehockey pages by series id: {series id: (skaters, goalies)}."""
+
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def players(self, series):
+        self.asked.append(series)
+        return self.pages.get(series, ([], []))
+
+    def schedule(self, series):
+        return []
+
+
+def ha_season(name, state, regular, playoff=None):
+    return swe_season(name, state, regular, league="hockeyallsvenskan", swe_playoff=playoff)
+
+
+MENU_2019 = [(9168, "HockeyAllsvenskan"), (9426, "HA Slutspelsserien"), (9425, "HockeyAllsvenska finalen"), (9428, "Direktkval till SHL"),
+             (9427, "Play Off inför direktkval")]
+
+
+def test_a_series_read_as_a_stage_replaces_its_rows_from_each_of_its_series_and_is_marked_loaded_once_closed():
+    store = SeriesStore([ha_season("2018/2019", "closed", 9168, 9426)], menu=MENU_2019)
+    swe = SeriesSwe({9425: (SKATERS, []), 9428: ([SweSkater("Alpha HC", "Ann", gp=1, tp=1)], []),
+                     9427: ([SweSkater("Beta HC", "Bo", gp=1, tp=1)], [])})
+    importer(store, swe).refresh_summaries("hockeyallsvenskan")
+    assert ("final", "Skater", ["Alpha HC"]) in store.replaced_rows  # the final's rows, named by the club as Swehockey writes it
+    assert ("direktkval", "Skater", ["Alpha HC"]) in store.replaced_rows
+    assert ("direktkval_playoff", "Skater", ["Beta HC"]) in store.replaced_rows  # its own stage: the two series share clubs and players
+    assert all(stage in ("final", "direktkval", "direktkval_playoff") for stage, _, _ in store.replaced_rows if stage not in ("regular", "playoffs"))
+    assert ("hockeyallsvenskan", "2018/2019", "final", "stats") in store.marked
+    assert 9425 in swe.asked and 9428 in swe.asked and 9427 in swe.asked
+
+
+def test_an_active_season_reads_its_series_stages_on_every_run_and_never_marks_them():
+    store = SeriesStore([ha_season("2026/2027", "active", 20962, 22156)], menu=[(20962, "HockeyAllsvenskan"), (22157, "Play Out HockeyAllsvenskan")])
+    swe = SeriesSwe({22157: (SKATERS, GOALIES)})
+    importer(store, swe).refresh_summaries("hockeyallsvenskan")
+    assert ("playout", "Skater", ["Alpha HC"]) in store.replaced_rows
+    assert not [m for m in store.marked if m[2] == "playout"]
+
+
+def test_a_failed_series_read_is_not_marked_so_it_is_read_again():
+    class Down(SeriesSwe):
+        def players(self, series):
+            if series == 9425:
+                raise requests.ConnectionError("down")
+            return super().players(series)
+    store = SeriesStore([ha_season("2018/2019", "closed", 9168, 9426)], menu=MENU_2019)
+    importer(store, Down({})).refresh_summaries("hockeyallsvenskan")
+    assert not [m for m in store.marked if m[2] == "final"]
+
+
+def test_games_of_a_series_read_as_a_stage_come_from_each_of_its_series():
+    class HAGameStore(GameStore):
+        def swe_series(self, league, season):
+            return [{"series_id": sid, "name": name} for sid, name in MENU_2019]
+
+    class Swe:
+        def schedule(self, series):
+            return [GameRecord(f"swe:{series}", "2019-03-01", home_name="Alpha HC", away_name="Beta", home_goals=2, away_goals=1)]
+    store = HAGameStore([ha_season("2018/2019", "closed", 9168, 9426)])
+    importer(store, Swe(), sites={}).import_games("hockeyallsvenskan")
+    final = [r for r in store.replaced if r[3] == "final"]
+    assert len(final) == 1 and [g.game_uuid for g in final[0][4]] == ["swe:9425"]
+    assert sorted(g.game_uuid for r in store.replaced if r[3] == "direktkval" for g in r[4]) == ["swe:9428"]
+
+
+class TableStore(LoadStore):
+    """A Swehockey-only league's store with a season's menu, remembering which series tables are stored and what was saved."""
+
+    def __init__(self, seasons, menu=(), stored=()):
+        super().__init__(seasons)
+        self.menu, self.stored_tables, self.tables = list(menu), set(stored), []
+
+    def swe_series(self, league, season):
+        return [{"series_id": sid, "name": name} for sid, name in self.menu]
+
+    def has_swe_table(self, league, season, series):
+        return (league, season, series) in self.stored_tables
+
+    def save_swe_table(self, league, season, series, rows):
+        self.tables.append((season, series, [r.team for r in rows]))
+        self.stored_tables.add((league, season, series))
+
+
+class TableSwe:
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def standings(self, series):
+        self.asked.append(series)
+        return self.pages.get(series, [])
+
+
+def test_a_qualifier_table_of_a_closed_season_is_stored_once_and_an_empty_series_table_is_not_stored():
+    menu = [(9428, "Direktkval till SHL"), (6703, "Kval till HockeyAllsvenskan"), (6700, "Direktkval till SHL")]
+    qualifier = [Standing("Alpha HC", "", 1, 6, 4, 0, 2, 0, 20, 10, 8)]
+    store = TableStore([ha_season("2015/2016", "closed", 6053)], menu=menu)
+    swe = TableSwe({6703: qualifier})
+    importer(store, swe).series_tables("hockeyallsvenskan")
+    assert store.tables == [("2015/2016", 6703, ["Alpha HC"])]
+    importer(store, swe).series_tables("hockeyallsvenskan")
+    assert swe.asked.count(6703) == 1 and swe.asked.count(6700) == 2  # the stored table is not fetched again; an empty page is (no marker)
+
+
+def test_an_active_seasons_series_tables_are_read_again_on_every_run():
+    store = TableStore([ha_season("2026/2027", "active", 20962)], menu=[(22157, "Play Out HockeyAllsvenskan")], stored={("hockeyallsvenskan", "2026/2027", 22157)})
+    swe = TableSwe({22157: [Standing("Gamma HC", "", 1, 1, 1, 0, 0, 0, 3, 1, 3)]})
+    importer(store, swe).series_tables("hockeyallsvenskan")
+    assert swe.asked == [22157] and store.tables == [("2026/2027", 22157, ["Gamma HC"])]
+
+
+def test_series_tables_are_only_asked_of_leagues_with_series_of_their_own():
+    store = TableStore([season("shl", state="closed")])
+    swe = TableSwe({})
+    importer(store, swe).series_tables("shl")
+    assert swe.asked == []

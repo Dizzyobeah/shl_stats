@@ -281,7 +281,7 @@ class PlayerView:
         return (GoalieGames if self.goalie else SkaterGames)([r for r in self.log_rows if r["season"] == season]).frame()
 
 
-STAGE = {"regular": "Regular-season", "playoffs": "Playoff"}
+STAGE = {"regular": "Regular-season", "playoffs": "Playoff"} | {k: SERIES_KIND_LABEL[k] for k in ("final", "direktkval", "direktkval_playoff", "playout", "qualification")}
 GOALIE_RULE = {"shl": "Ranked by SVS% among goalies with enough ice time (shl.se's rule; Swehockey's for 2000/01-2005/06: "
                       "over 40% of the team's game time); others listed after, unranked.",
                "sdhl": "Ranked by SVS% among goalies with over 40% of their team's game time (Swehockey's rule, from its minutes); "
@@ -309,7 +309,7 @@ class LeaderSpec:
 
     def title(self, league: str, stage: str) -> str:
         return (f"Top {self.kind}, {'current season' if self.current else 'all time'} (by {self.metric}): "
-                f"{NAMES[league]}{', playoffs' if stage == 'playoffs' else ''}")
+                f"{NAMES[league]}{'' if stage == 'regular' else ', playoffs' if stage == 'playoffs' else ', ' + STAGE[stage].lower()}")
 
     def caption(self, league: str, stage: str, season: str | None) -> str:
         label, blanks = STAGE[stage], BLANKS.get(league)

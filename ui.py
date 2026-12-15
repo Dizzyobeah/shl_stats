@@ -1,7 +1,7 @@
 import streamlit as st
 
 import db
-from models import SWE_LEAGUES
+from models import SERIES_KIND_LABEL, SWE_LEAGUES
 from views import Theme
 
 
@@ -18,11 +18,12 @@ def league() -> str:
     return LEAGUES[st.session_state.get("league_label", "SHL")]
 
 
-STAGES = {"Regular season": "regular", "Playoffs": "playoffs"}  # label in the sidebar -> stage in the database
+# label in the sidebar -> stage in the database: the regular season, the playoffs, and the series read as stages of their own (models.extra_series)
+STAGES = {"Regular season": "regular", "Playoffs": "playoffs"} | {SERIES_KIND_LABEL[k]: k for k in ("final", "direktkval", "direktkval_playoff", "playout", "qualification")}
 
 
 def stage() -> str:
-    """Regular season or playoffs, chosen in the sidebar; the top players and goalies pages read it."""
+    """The stage chosen in the sidebar (regular season, playoffs or another series); the top players and goalies pages read it."""
     return STAGES[st.session_state.get("stage_label", "Regular season")]
 
 

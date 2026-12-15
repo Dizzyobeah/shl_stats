@@ -1,6 +1,6 @@
 import streamlit as st
 
-from ui import LEAGUES, style
+from ui import LEAGUES, STAGES, style
 from views import league_label
 
 st.set_page_config(page_title="Hockey stats: " + ", ".join(LEAGUES), layout="wide")
@@ -12,7 +12,7 @@ linked = league_label(st.query_params.get("league"), LEAGUES)
 if linked and st.session_state.get("linked_league") != st.query_params.get("league"):
     st.session_state["league_label"], st.session_state["linked_league"] = linked, st.query_params.get("league")
 st.sidebar.selectbox("League", list(LEAGUES), key="league_label")
-st.sidebar.selectbox("Games", ["Regular season", "Playoffs"], key="stage_label", help="Used by the top players and goalies pages")
+st.sidebar.selectbox("Games", list(STAGES), key="stage_label", help="Used by the top players and goalies pages")
 st.navigation([
     st.Page("race_page.py", title="Home", icon="🏠", default=True),  # the home button: first in the menu, also the start page
     st.Page("titles_page.py", title="League titles", icon="🏆"),

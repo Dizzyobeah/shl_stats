@@ -19,8 +19,28 @@ Series names changed with the format (`models.series_kind` classifies them; the 
 | Play out | `Play Out HockeyAllsvenskan` (2020/21 `Play Out HA`) |
 | Qualification | `Kval till HockeyAllsvenskan` (2005/06-2015/16), `Förkval till Kvalserien` (2010/11-2011/12), `Kvalserien Norra till Allsv.` (2004/05) |
 
-The importer reads one regular-season and one playoff series per season (`SweLeague.regular`/`.playoff`, ids in `season.swe_regular`/`swe_playoff`);
-the others are listed, linked and left unread (a final or a play-out is a different series with its own players).
+## What the app imports, per series
+
+The importer reads every series of a season's menu that has players, goalies or games. Each kind is a stage of its own (`models.extra_series`,
+`SweLeague.extra_kinds`): the regular season and playoffs come from `season.swe_regular`/`swe_playoff`, the others from `swe_series`.
+
+| Stage | Series names (kind) | Players and goalies | Games (Schedule) | Standings |
+|---|---|---|---|---|
+| `regular` | `HockeyAllsvenskan` | `PlayersByTeam/<id>` | `ScheduleAndResults/Schedule/<id>` | `ScheduleAndResults/Standings/<id>` (the app's table) |
+| `playoffs` | `Slutspel HockeyAllsvenskan`, `HA Slutspelsserien`, `Slutspelsserien`, `PlayOff-serien`, `Playoff till Kvalserien`, `Slutspel inför Direktkval till SHL` (2016/17) | same | same | not stored (`standing` has no stage) |
+| `final` | `HockeyAllsvenska finalen`, `Final "HockeyAllsvensk Mästare"` (2016/17) | same | same | empty page, not stored |
+| `direktkval` | `Direktkval till SHL` | same | same | empty page, not stored |
+| `direktkval_playoff` | `Play Off inför direktkval` / `… till SHL` | same | same | empty page, not stored |
+| `playout` | `Play Out HockeyAllsvenskan`, `Play Out HA` (2020/21) | same | same (empty for 2025/26) | empty page, not stored |
+| `qualification` | `Kval till HockeyAllsvenskan`, `Förkval till Kvalserien`, `Kvalserien Norra till Allsv.` | same | same | `ScheduleAndResults/Standings/<id>`, 4-6 clubs, stored in `swe_table` (13 series, 2005/06-2015/16) |
+
+Checked with a crawl of every non-regular, non-playoff series in the stored menus (78 series, 2005/06-2026/27). A season's direct-qualification
+series and its play-off share clubs and players (13-20 player and team pairs in common, 2015/16-2018/19), so they are separate stages.
+The 2019/20 direct-qualification pages are empty (no games that season) and the 2026/27 play-out page is empty (not played yet). Standings pages
+are empty for finals, direct qualification and play-outs; the qualifiers' tables are stored in `swe_table`, the regular season's in `standing`.
+
+Limits: the player page's career totals count the regular season and playoffs only (its season lines list every stage); the sidebar's *Games* menu lists every stage for every
+league (an empty stage shows an empty table).
 
 ## The tree (id, name, kind; **bold** = read as regular season or playoffs)
 

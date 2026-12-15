@@ -268,3 +268,8 @@ def test_series_tree_lists_each_seasons_menu_with_kinds_links_and_what_is_read()
     assert 'href="https://stats.swehockey.se/ScheduleAndResults/Overview/17571"' in page and "Playoffs</span> <span class=\"rd\">read as playoffs" in page
     assert page.count("<details open>") == 1 and "read as" not in page.split("2023/2024")[1]
     assert SeriesTree([], {}).html(THEMES["light"]) == ""
+
+
+def test_a_series_read_as_a_stage_has_its_own_leader_title_and_caption():
+    assert LeaderSpec("players", False).title("hockeyallsvenskan", "final") == "Top players, all time (by TP): HockeyAllsvenskan, final"
+    assert "Play out career totals" in LeaderSpec("players", False).caption("hockeyallsvenskan", "playout", None)

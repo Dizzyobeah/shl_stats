@@ -223,8 +223,19 @@ def test_series_kind_names_what_every_series_of_the_menu_is():
     from models import series_kind
     names = {"HockeyAllsvenskan": "regular", "Allsvenskan Norra": "regular", "Slutspel HockeyAllsvenskan": "playoff", "HA Slutspelsserien": "playoff",
              "Slutspelsserien": "playoff", "PlayOff-serien": "playoff", "Playoff till Kvalserien": "playoff", "Play Out HockeyAllsvenskan": "playout",
-             "Play Out HA": "playout", "Direktkval till SHL": "direktkval", "Play Off inför direktkval": "direktkval",
-             "Play Off inför direktkval till SHL": "direktkval", "Slutspel inför Direktkval till SHL": "direktkval",
+             "Play Out HA": "playout", "Direktkval till SHL": "direktkval", "Play Off inför direktkval": "direktkval_playoff",
+             "Play Off inför direktkval till SHL": "direktkval_playoff", "Slutspel inför Direktkval till SHL": "direktkval_playoff",
              "HockeyAllsvenska finalen": "final", 'Final "HockeyAllsvensk Mästare"': "final", "Kval till HockeyAllsvenskan": "qualification",
              "Förkval till Kvalserien": "qualification", "Kvalserien Norra till Allsv.": "qualification", "Lag": "other"}
     assert {n: series_kind(n) for n in names} == names
+
+
+def test_series_read_as_stages_of_their_own_are_grouped_by_kind_and_leave_out_the_ones_already_read():
+    from models import SWE_LEAGUES, extra_series
+    ha = SWE_LEAGUES["hockeyallsvenskan"]
+    menu = [(1, "HockeyAllsvenskan"), (2, "Direktkval till SHL"), (3, "Play Off inför direktkval"), (4, "Slutspel inför Direktkval till SHL"),
+            (5, "Play Out HockeyAllsvenskan"), (6, "Kval till HockeyAllsvenskan"), (7, "Förkval till Kvalserien"), (8, "HockeyAllsvenska finalen")]
+    assert extra_series(menu, ha.extra_kinds, taken={1, 4}) == {"direktkval": [2], "direktkval_playoff": [3], "playout": [5],
+                                                                "qualification": [6, 7], "final": [8]}
+    assert set(ha.extra_kinds) == {"final", "direktkval", "direktkval_playoff", "playout", "qualification"}
+    assert SWE_LEAGUES["hockeyettan_norra"].extra_kinds == ()  # Hockeyettan's qualifiers and playoffs stay unread (see the ponytail note)

@@ -176,6 +176,18 @@ class Store:
                        w=EXCLUDED.w, otw=EXCLUDED.otw, l=EXCLUDED.l, otl=EXCLUDED.otl, gf=EXCLUDED.gf, ga=EXCLUDED.ga, pts=EXCLUDED.pts""",
                     (league, season, r.team_id, r.team, r.rank, r.gp, r.w, r.otw, r.l, r.otl, r.gf, r.ga, r.pts))
 
+    def save_swe_table(self, league: str, season: str, series: int, rows: list[Standing]) -> None:
+        """Replace one series' table (a Swehockey-only league's qualifier, see models.extra_series)."""
+        with self.conn.transaction():
+            self.conn.execute("DELETE FROM swe_table WHERE league = %s AND season = %s AND series_id = %s", (league, season, series))
+            for r in rows:
+                self.conn.execute("""INSERT INTO swe_table (league, season, series_id, rank, team, gp, w, otw, l, otl, gf, ga, pts)
+                                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                  (league, season, series, r.rank, r.team, r.gp, r.w, r.otw, r.l, r.otl, r.gf, r.ga, r.pts))
+
+    def has_swe_table(self, league: str, season: str, series: int) -> bool:
+        return bool(self._one("SELECT 1 FROM swe_table WHERE league = %s AND season = %s AND series_id = %s LIMIT 1", (league, season, series)))
+
     def has_standings(self, league: str, season: str) -> bool:
         return bool(self._one("SELECT 1 FROM standing WHERE league = %s AND season = %s LIMIT 1", (league, season)))
 

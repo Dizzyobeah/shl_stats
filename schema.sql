@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS standing (
   FOREIGN KEY (league, season) REFERENCES season(league, name)
 );
 
--- Skater stats, one row per player per team per season and stage (regular season or playoffs). Old seasons have no player uuid.
+-- Skater stats, one row per player per team per season and stage (regular season, playoffs, or a series read as a stage of its own, see models.extra_series). Old seasons have no player uuid.
 -- Rows come from the league site; Swehockey rows (no uuid) only where the site has none for that season and stage.
 CREATE TABLE IF NOT EXISTS player_stat (
   id bigserial PRIMARY KEY,
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS player_stat (
   gp bigint, tp bigint, g bigint, a bigint, pim bigint, gwg bigint, ppg bigint, sog bigint, hits bigint, bks bigint,
   plus bigint, minus bigint, plus_minus bigint,
   toi_seconds bigint,                         -- average ice time per game; NULL where not recorded (SDHL has no TOI)
-  stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
+  stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs', 'final', 'direktkval', 'direktkval_playoff', 'playout', 'qualification')),
   FOREIGN KEY (league, season) REFERENCES season(league, name),
   UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code)
 );
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS goalie_stat (
   gp bigint, gpi bigint, svs bigint, ga bigint, w bigint, t bigint, l bigint, so bigint,
   mip_seconds bigint,                         -- minutes played, in seconds
   valid_ranking boolean NOT NULL DEFAULT false,  -- enough ice time to be ranked that season
-  stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
+  stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs', 'final', 'direktkval', 'direktkval_playoff', 'playout', 'qualification')),
   FOREIGN KEY (league, season) REFERENCES season(league, name),
   UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code)
 );
@@ -99,9 +99,9 @@ BEGIN
              WHERE contype = 'u' AND conrelid IN ('player_stat'::regclass, 'goalie_stat'::regclass) LOOP
       EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tbl, c.conname);
     END LOOP;
-    ALTER TABLE player_stat ADD COLUMN stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
+    ALTER TABLE player_stat ADD COLUMN stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs', 'final', 'direktkval', 'direktkval_playoff', 'playout', 'qualification')),
       ADD UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code);
-    ALTER TABLE goalie_stat ADD COLUMN stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs')),
+    ALTER TABLE goalie_stat ADD COLUMN stage text NOT NULL DEFAULT 'regular' CHECK (stage IN ('regular', 'playoffs', 'final', 'direktkval', 'direktkval_playoff', 'playout', 'qualification')),
       ADD UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, player_name, team_code);
     ALTER TABLE season ALTER COLUMN ssgt DROP NOT NULL, ADD COLUMN playoff_ssgt text, ADD COLUMN playoff_state text,
       ADD COLUMN swe_regular bigint, ADD COLUMN swe_playoff bigint, ADD COLUMN champion_id text, ADD COLUMN champion_name text;
@@ -113,7 +113,7 @@ ALTER TABLE team ADD COLUMN IF NOT EXISTS team_uuid text;
 
 -- Every game of a season and stage (league site: SHL all seasons, SDHL none; Swehockey's schedule fills SDHL).
 CREATE TABLE IF NOT EXISTS game (
-  league text NOT NULL, season text NOT NULL, stage text NOT NULL CHECK (stage IN ('regular', 'playoffs')),
+  league text NOT NULL, season text NOT NULL, stage text NOT NULL CHECK (stage IN ('regular', 'playoffs', 'final', 'direktkval', 'direktkval_playoff', 'playout', 'qualification')),
   game_uuid text NOT NULL, played_on date NOT NULL,
   home_id text, away_id text,              -- team ids; NULL if the club is not in our team table
   home_name text, away_name text, home_goals bigint, away_goals bigint,
@@ -175,15 +175,22 @@ CREATE TABLE IF NOT EXISTS team_stat (
   FOREIGN KEY (league, season) REFERENCES season(league, name)
 );
 
--- What the importer has fetched completely for a closed season's stage ('stats' or 'games'; 'champion' on the playoffs).
 -- Every series of a Swehockey-only league's season, as its menu lists them (models.series_kind says what each is), in menu order.
 CREATE TABLE IF NOT EXISTS swe_series (
   league text NOT NULL, season text NOT NULL, series_id bigint NOT NULL, name text NOT NULL, position bigint NOT NULL,
   PRIMARY KEY (league, season, series_id)
 );
+-- What the importer has fetched completely for a closed season's stage ('stats' or 'games'; 'champion' on the playoffs).
+-- The table of a series read as a stage of its own (a qualifier's table, models.extra_series); the playoffs' and regular season's tables are standing.
+CREATE TABLE IF NOT EXISTS swe_table (
+  league text NOT NULL, season text NOT NULL, series_id bigint NOT NULL, rank bigint NOT NULL, team text NOT NULL,
+  gp bigint, w bigint, otw bigint, l bigint, otl bigint, gf bigint, ga bigint, pts bigint,
+  PRIMARY KEY (league, season, series_id, team),
+  FOREIGN KEY (league, season) REFERENCES season(league, name)
+);
 -- Closed seasons are final, so they are not fetched again on a restart; active seasons are refreshed daily.
 CREATE TABLE IF NOT EXISTS loaded (
-  league text NOT NULL, season text NOT NULL, stage text NOT NULL CHECK (stage IN ('regular', 'playoffs')),
+  league text NOT NULL, season text NOT NULL, stage text NOT NULL CHECK (stage IN ('regular', 'playoffs', 'final', 'direktkval', 'direktkval_playoff', 'playout', 'qualification')),
   step text NOT NULL CHECK (step IN ('stats', 'games', 'champion')),
   PRIMARY KEY (league, season, stage, step)
 );

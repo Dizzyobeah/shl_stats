@@ -238,3 +238,16 @@ def test_clubs_of_a_league_are_the_uuids_of_its_standings():
     conn = FakeConn({"FROM standing s": [{"team_uuid": "u1"}]})
     assert Store(conn).club_uuids("sdhl") == ["u1"]
     assert "s.league = %s" in conn.sql[0][0] and conn.sql[0][1] == ("sdhl",)
+
+
+def test_club_ids_map_a_clubs_key_to_its_team_id():
+    conn = FakeConn({"COALESCE(team_uuid, team_id)": [{"club": "c1", "team_id": "SAIK"}, {"club": "swe:Ormsta HC", "team_id": "swe:Ormsta HC"}]})
+    assert Store(conn).club_ids("shl") == {"c1": "SAIK", "swe:Ormsta HC": "swe:Ormsta HC"}
+
+
+def test_save_swe_season_adds_a_season_or_updates_only_its_series_ids():
+    conn = FakeConn()
+    Store(conn).save_swe_season("ndhl_norra", "2026/2027", "active", 20958, None)
+    sql, params = conn.sql[0]
+    assert "INSERT INTO season" in sql and "ON CONFLICT (league, name) DO UPDATE SET swe_regular" in sql and "state = " not in sql.split("DO UPDATE")[1]
+    assert params == ("ndhl_norra", "2026/2027", "active", 20958, None)

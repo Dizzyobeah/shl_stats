@@ -1,6 +1,6 @@
 ---
 name: shl-stats-api
-description: Query the statistics APIs behind shl.se (SHL / Elitserien, men, back to 1975/76) and sdhl.se (SDHL, women, back to 2013/14), plus stats.swehockey.se (the federation's HTML pages: SHL from 2000/01, SDHL from 2011/12, playoffs, goalie minutes) - player, goalie, team stats, standings, game results, top scorers, career or all-time leaders, home/away or last-N-games form, stats against an opponent, season ids (ssgtUuid), or how a stats filter or URL parameter works. Use this whenever the user asks about SHL, Elitserien, SDHL or Swedish hockey numbers, even if they never mention the API. Also use it before writing any code that fetches from shl.se or sdhl.se, because the two leagues differ: SDHL ignores most filters and needs a different provider.
+description: Query the statistics APIs behind shl.se (SHL / Elitserien, men, back to 1975/76) and sdhl.se (SDHL, women, back to 2013/14), plus stats.swehockey.se (the federation's HTML pages: SHL from 2000/01, SDHL from 2011/12, playoffs, goalie minutes; also HockeyAllsvenskan, Hockeyettan, NDHL and U19 Dam Nationell) - player, goalie, team stats, standings, game results, top scorers, career or all-time leaders, home/away or last-N-games form, stats against an opponent, season ids (ssgtUuid), or how a stats filter or URL parameter works. Use this whenever the user asks about SHL, Elitserien, SDHL or Swedish hockey numbers, even if they never mention the API. Also use it before writing any code that fetches from shl.se or sdhl.se, because the two leagues differ: SDHL ignores most filters and needs a different provider.
 ---
 
 # SHL and SDHL statistics APIs
@@ -59,7 +59,7 @@ Run it from the skill directory, or give the full path. Anything without a flag 
 
 - `references/shl.md`: SHL pages, modules and columns, the full filter table (verified and unverified), season selector, goalie qualification rule.
 - `references/sdhl.md`: SDHL season ids, the 2026/27 team list, the filter table showing what SDHL ignores, module columns, goalie coverage gaps and gotchas.
-- `references/swehockey.md`: stats.swehockey.se navigation (series ids, season and series menus), pages, columns, the official goalie ranking rule, and how its names and codes differ.
+- `references/swehockey.md`: stats.swehockey.se navigation (series ids, season and series menus), pages, columns, the official goalie ranking rule, and how its names and codes differ. Also the other competitions on the site: HockeyAllsvenskan (20962), Hockeyettan (21041, groups 21043/21044), NDHL (20958/20959) and U19 Dam Nationell (21000/21001), with their series ids, which pages serve data, and the Hockeyettan group quirks.
 - `references/club-pages.md`: each club's own page ("Till lagsidan" on the standings table), its `sports-v2/teams/<uuid>` data (founding, titles, address, contacts, staff, website), the squad and schedule endpoints, and why the team-page endpoints give only the current season (use the per-season `stats-info/teams_*` tables instead).
 
 Read the league's file when the user asks for a specific module or filter you do not remember, or before you write code against that league.

@@ -38,7 +38,9 @@ function layout() {            // fit the chart to the current window; runs on l
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.style.setProperty("--fs", fs + "px");
   for (const id in state) { const i = state[id].img; if (state[id].hasLogo) { i.setAttribute("width", LOGO); i.setAttribute("height", LOGO); } else i.setAttribute("r", LOGO / 2 - 2);
-    state[id].bar.setAttribute("height", ROW * 0.8); state[id].bar.setAttribute("y", ROW * 0.1); state[id].name.setAttribute("x", LABEL); }
+    state[id].bar.setAttribute("height", ROW * 0.8); state[id].bar.setAttribute("y", ROW * 0.1); state[id].name.setAttribute("x", LABEL);
+    const n = state[id].name; n.removeAttribute("textLength");   // a name wider than the label column (Swehockey's full club names) is squeezed to fit, not cut off
+    const w = n.getComputedTextLength(); if (w > LABEL) { n.setAttribute("textLength", LABEL); n.setAttribute("lengthAdjust", "spacingAndGlyphs"); } }
   season.setAttribute("x", W - 10); season.setAttribute("y", H - 8); season.style.fontSize = ROW * 1.6 + "px";
 }
 const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };

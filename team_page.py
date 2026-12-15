@@ -1,6 +1,6 @@
 """A club's page: the club's own facts (from its league-site page, with a "Till lagsidan" link), its totals and standing per season,
 the seasons it won, and its players per season (each season expandable).
-The data logic is views.TeamView; this file only draws it. Reads ?league=…&id=<team id> (set by the search and the season standings)."""
+The data logic is views.TeamView; this file only draws it. Reads ?league=…&id=<team id> (set by the search and the season standings), optional &season=…."""
 import streamlit as st
 
 import ui
@@ -26,6 +26,10 @@ st.title(names[team_id])
 won = view.titles()
 st.caption(f"SM champions {len(won)}x" + (f": {', '.join(won)}" if won else ""))
 st.html(view.club_html(ui.theme()))
+picked = st.query_params.get("season")  # set by the team links in the leader tables: that season's players come first
+if picked in seasons:
+    st.subheader(f"Players, {picked}")
+    st.html(view.roster_html(picked, ui.theme()))
 st.subheader("Seasons")
 st.dataframe(view.stats_frame(), hide_index=True, width="stretch")
 active = store.active_season(league)

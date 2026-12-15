@@ -85,3 +85,39 @@ def test_schedule_reads_the_older_layout_with_time_in_the_date_cell_and_a_round_
           '<td><a href="javascript:openonlinewindow(\'/Game/Events/390781\',\'\')">1&#160;-&#160;8</a></td><td> (1-3, 0-3, 0-2) </td><td>201</td><td>Gavlerinken Arena</td></tr>')
     assert swehockey.schedule("<table>" + tr + "</table>") == [GameRecord("swe:390781", "2018-03-14", home_name="Brynäs IF", away_name="Luleå HF", home_goals=1,
                                                                         away_goals=8, venue="Gavlerinken Arena", attendance=201)]
+
+
+def test_schedule_with_a_group_column_takes_the_venue_not_the_group():
+    # Hockeyettan's schedule covers both groups in one table and ends with a Group column (after Venue)
+    head = "<tr><th>Round</th><th>Date</th><th>Game</th><th>Result</th><th></th><th>Spectators</th><th>Venue</th><th>Group</th></tr>"
+    tr = ('<tr><td>24</td><td><span title="90256234">2026-09-23 19:00</span></td><td>Nyköpings SK - Hanvikens SK</td>'
+          '<td><a href="javascript:openonlinewindow(\'/Game/Events/1113367\',\'\')">2 - 0</a></td><td> (2-0, 0-0, 0-0) </td><td>665</td>'
+          '<td>Stora Hallen</td><td>Hockeyettan Södra</td></tr>')
+    assert swehockey.schedule("<table>" + head + tr + "</table>") == [GameRecord("swe:1113367", "2026-09-23", home_name="Nyköpings SK",
+        away_name="Hanvikens SK", home_goals=2, away_goals=0, venue="Stora Hallen", attendance=665)]
+
+
+def test_league_seasons_reads_each_seasons_series_menu_and_keeps_seasons_with_a_regular_series():
+    from models import SWE_LEAGUES
+
+    def menu(*options):
+        return "<select>" + "".join(f'<option value="{v}">{t}</option>' for v, t in options) + "</select>"
+
+    class Pages(swehockey.Swehockey):
+        pages = {
+            "/ScheduleAndResults/Overview/20958": menu(("/ScheduleAndResults/Overview/20958", "2026-27"), ("/ScheduleAndResults/Overview/19820", "2025-26"),
+                                                       ("/ScheduleAndResults/Overview/1", "2000-01"), ("-1", "Cups")) + menu(("0", "-- select --")),
+            "/ScheduleAndResults/Overview/19820": menu(("/ScheduleAndResults/Overview/19820", "2025-26")) + menu(
+                ("0", "-- select --"), ("/ScheduleAndResults/Overview/19820", "Dam HockeyAllsvenskan Norra"), ("/ScheduleAndResults/Overview/19821", "Dam HockeyAllsvenskan Södra")),
+            "/ScheduleAndResults/Overview/1": menu(("/ScheduleAndResults/Overview/1", "2000-01")) + menu(("0", "-- select --"), ("/ScheduleAndResults/Overview/2", "Division 1")),
+        }
+        fetched: list = []
+
+        def get(self, path):
+            self.fetched.append(path)
+            return self.pages[path]
+
+    s = Pages(delay=0)
+    found = s.league_seasons(SWE_LEAGUES["ndhl_norra"], skip={"2026/2027"})
+    assert found == {"2025/2026": {"regular": 19820, "playoff": None}}  # 2000/01 has no matching series; the skipped season is not fetched
+    assert "/ScheduleAndResults/Overview/20958" in s.fetched and s.fetched.count("/ScheduleAndResults/Overview/20958") == 1

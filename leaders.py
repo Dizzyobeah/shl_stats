@@ -31,4 +31,5 @@ class LeaderPage:
             st.info("No games recorded yet.")
             return
         # st.html, not an iframe: the name links must open in this window, and an iframe's sandbox blocks that.
-        st.html(self.spec.table(careers, league, ui.store().photos(league)).html(ui.theme()), unsafe_allow_javascript=True)
+        store = ui.store()
+        st.html(self.spec.table(careers, league, store.photos(league), store.club_ids(league)).html(ui.theme()), unsafe_allow_javascript=True)

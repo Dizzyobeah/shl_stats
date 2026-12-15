@@ -1,8 +1,8 @@
 -- PostgreSQL schema. Applied idempotently on every start (db.init).
--- Two leagues share the tables: 'shl' (men, shl.se) and 'sdhl' (women, sdhl.se). Season-scoped rows carry the league.
+-- Every league shares the tables: 'shl' (men, shl.se), 'sdhl' (women, sdhl.se) and the Swehockey-only ones (models.SWE_LEAGUES). Season-scoped rows carry the league.
 
 CREATE TABLE IF NOT EXISTS season (
-  league text NOT NULL DEFAULT 'shl' CHECK (league IN ('shl', 'sdhl')),
+  league text NOT NULL DEFAULT 'shl',
   name   text NOT NULL,                   -- '1975/1976'
   ssgt   text UNIQUE,                     -- regular-season id used by the stats API; NULL for seasons only Swehockey has (SDHL 2011/12-2015/16)
   state  text NOT NULL CHECK (state IN ('closed', 'active')),
@@ -74,7 +74,7 @@ BEGIN
     ALTER TABLE player_stat DROP CONSTRAINT player_stat_season_fkey, DROP CONSTRAINT player_stat_season_player_uuid_player_name_team_code_key;
     ALTER TABLE goalie_stat DROP CONSTRAINT goalie_stat_season_fkey, DROP CONSTRAINT goalie_stat_season_player_uuid_player_name_team_code_key;
     ALTER TABLE season DROP CONSTRAINT season_pkey;
-    ALTER TABLE season ADD COLUMN league text NOT NULL DEFAULT 'shl' CHECK (league IN ('shl', 'sdhl'));
+    ALTER TABLE season ADD COLUMN league text NOT NULL DEFAULT 'shl';
     ALTER TABLE season ADD PRIMARY KEY (league, name);
     ALTER TABLE standing ADD COLUMN league text NOT NULL DEFAULT 'shl';
     ALTER TABLE standing ADD PRIMARY KEY (league, season, team_id);
@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS game_log_done (
 
 -- A club's own page data (league site's sports-v2/teams): refreshed on every daily run, so no marker and no migration.
 CREATE TABLE IF NOT EXISTS team_info (
-  league text NOT NULL CHECK (league IN ('shl', 'sdhl')),
+  league text NOT NULL,
   team_uuid text NOT NULL,
   owner_instance_id text, founded text, titles text, finals text, address text, phone text, email text,
   chairman text, manager text, website text, arena text,
@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS team_info (
 -- A club's team totals per season, from the league site's team page (closed seasons once; the season in progress daily).
 -- Rates (percentages, averages) are whole hundredths: 91.53 is stored as 9153 (INT64), shown divided by 100.
 CREATE TABLE IF NOT EXISTS team_stat (
-  league text NOT NULL CHECK (league IN ('shl', 'sdhl')),
+  league text NOT NULL,
   season text NOT NULL,
   team_uuid text NOT NULL,
   gf bigint, sog bigint, se_pct bigint, svs bigint, soga bigint, svs_pct bigint,

@@ -176,3 +176,24 @@ def test_club_info_reads_the_club_page_fields_and_keeps_the_official_url_parts()
 def test_rates_are_stored_as_whole_hundredths():
     assert hundredths("91.53") == 9153 and hundredths(3.1) == 310 and hundredths("2.00") == 200
     assert hundredths(None) is None and hundredths("") is None
+
+
+def test_swehockey_only_leagues_pick_their_regular_season_series_by_name():
+    from models import SWE_LEAGUES
+    pick = lambda key, names: {s: SWE_LEAGUES[key].series(names)[s] for s in ("regular", "playoff")}
+    menu = [("0", "-- select --"), ("/ScheduleAndResults/Overview/21041", "Hockeyettan"), ("/ScheduleAndResults/Overview/21043", "Hockeyettan Norra"),
+            ("/ScheduleAndResults/Overview/21044", "Hockeyettan Södra"), ("/ScheduleAndResults/Overview/17355", "Hockeyettan Norra vår"),
+            ("/ScheduleAndResults/Overview/12444", "ATG Hockeyettan Norra")]
+    assert pick("hockeyettan_norra", menu) == {"regular": 21043, "playoff": None}  # the first match; 'vår' (spring) and the parent are not it
+    assert pick("hockeyettan_sodra", menu)["regular"] == 21044
+    ha = [("/x/18266", "HockeyAllsvenskan"), ("/x/19979", "Slutspel HockeyAllsvenskan"), ("/x/19978", "Play Out HockeyAllsvenskan")]
+    assert pick("hockeyallsvenskan", ha) == {"regular": 18266, "playoff": 19979}
+    ndhl = [("/x/19820", "Dam HockeyAllsvenskan Norra"), ("/x/19821", "Dam HockeyAllsvenskan Södra"), ("/x/19822", "Dam HockeyAllsvenskan Slutspel")]
+    assert pick("ndhl_norra", ndhl) == {"regular": 19820, "playoff": None} and pick("ndhl_sodra", ndhl)["regular"] == 19821
+    assert pick("u19_norra", [("/x/20411", "U19 SM Slutspel")]) == {"regular": None, "playoff": None}  # 2025/26 had no league, only the playoffs
+
+
+def test_every_league_has_a_label_and_a_title_for_the_pages():
+    from models import SWE_LEAGUES
+    assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 7
+    assert all(k == lg.key and lg.title and lg.entry.startswith("/ScheduleAndResults/") for k, lg in SWE_LEAGUES.items())

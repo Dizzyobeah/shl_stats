@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from importer import ChampionFinder, Importer, StatGaps, brand_colour, refresh_due
-from models import LEAGUES, ClubInfo, Game, GameRecord, PlayerProfile, Skater, SkaterGame, TeamSeason
+from models import LEAGUES, ClubInfo, Game, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
 
 
@@ -470,3 +470,101 @@ def test_every_club_page_is_fetched_on_each_daily_run_and_a_failed_one_is_skippe
     store, site = ClubPageStore({"shl": ["a", "bad", "c"], "sdhl": []}), ClubSite(fail={"bad"})
     importer(store, sites={"shl": site}).import_clubs()
     assert site.calls == ["a", "bad", "c"] and store.saved == [("shl", "u-a"), ("shl", "u-c")]
+
+
+class SweLeagueStore(LoadStore):
+    """What a Swehockey-only league's import asks the store: its seasons, standings and closing."""
+
+    def __init__(self, seasons, with_standings=()):
+        super().__init__(seasons)
+        self.known, self.with_standings, self.saved_seasons, self.standings, self.closed = {s["name"]: s for s in seasons}, set(with_standings), [], [], []
+
+    def seasons(self, league=None):
+        return [s for s in self.all if league in (None, s["league"])]
+
+    def known_seasons(self, league):
+        return self.known
+
+    def swehockey_done(self, league):
+        return set()
+
+    def newest_season(self, league):
+        return max([s["name"] for s in self.all], default=None)
+
+    def save_swe_season(self, league, name, state, regular, playoff):
+        self.saved_seasons.append((league, name, state, regular, playoff))
+        self.all.append({"league": league, "name": name, "state": state, "swe_regular": regular, "swe_playoff": playoff, "ssgt": None})
+
+    def has_standings(self, league, name):
+        return (league, name) in self.with_standings
+
+    def save_standings(self, league, season, rows):
+        self.standings.append((league, season, [r.team for r in rows]))
+
+    def close_season(self, league, name):
+        self.closed.append((league, name))
+
+
+class LeagueSeasonsSwe:
+    def __init__(self, found):
+        self.found, self.asked, self.tables = found, [], {}
+
+    def league_seasons(self, league, skip):
+        self.asked.append((league.key, skip))
+        return self.found
+
+    def standings(self, series):
+        return [Standing(f"Club {series}", "", 1, 10, 7, 0, 3, 0, 30, 20, 21)]
+
+
+def swe_season(name, state="closed", regular=1, **kw):
+    return {"league": "ndhl_norra", "name": name, "ssgt": None, "state": state, "playoff_ssgt": None, "playoff_state": None, "swe_regular": regular, "swe_playoff": None, **kw}
+
+
+def test_a_swehockey_only_league_adds_its_seasons_with_the_newest_active_and_loads_their_standings():
+    store = SweLeagueStore([])
+    swe = LeagueSeasonsSwe({"2026/2027": {"regular": 20958, "playoff": None}, "2025/2026": {"regular": 19820, "playoff": None}})
+    importer(store, swe).import_swe_league("ndhl_norra")
+    assert sorted(store.saved_seasons) == [("ndhl_norra", "2025/2026", "closed", 19820, None), ("ndhl_norra", "2026/2027", "active", 20958, None)]
+    assert sorted(store.standings) == [("ndhl_norra", "2025/2026", ["Club 19820"]), ("ndhl_norra", "2026/2027", ["Club 20958"])]
+
+
+def test_a_swehockey_only_league_keeps_closed_standings_refreshes_the_active_ones_and_closes_a_season_a_newer_one_replaced():
+    old, new = swe_season("2025/2026", "active", 19820), swe_season("2026/2027", "active", 20958)
+    store = SweLeagueStore([old, new, swe_season("2024/2025", "closed", 17204)], with_standings={("ndhl_norra", "2024/2025")})
+    importer(store, LeagueSeasonsSwe({})).import_swe_league("ndhl_norra")
+    assert [s[1] for s in store.standings] == ["2025/2026", "2026/2027"]  # the closed, stored table is not fetched again
+    assert store.closed == [("ndhl_norra", "2025/2026")]  # its final table was saved first
+
+
+def test_a_swehockey_only_league_survives_swehockey_being_down():
+    class Down(LeagueSeasonsSwe):
+        def league_seasons(self, league, skip):
+            raise requests.ConnectionError("down")
+    store = SweLeagueStore([swe_season("2025/2026", "closed", 19820)], with_standings={("ndhl_norra", "2025/2026")})
+    importer(store, Down({})).import_swe_league("ndhl_norra")
+    assert store.saved_seasons == [] and store.standings == []
+
+
+def test_games_of_a_swehockey_only_league_come_from_its_schedule_without_any_league_site():
+    class Swe:
+        def schedule(self, series):
+            return [GameRecord("swe:1", "2026-01-01", home_name="Alpha HC", away_name="Beta", home_goals=2, away_goals=1)]
+    store = GameStore([season("ndhl_norra", ssgt=None, swe_regular=7)])
+    importer(store, Swe(), sites={}).import_games()
+    assert store.replaced[0][1:4] == ("ndhl_norra", "2025/2026", "regular") and store.replaced[0][4][0].home_id == "A"
+
+
+def test_champions_and_game_logs_skip_leagues_without_a_site():
+    store = SweLeagueStore([swe_season("2025/2026", "closed", 19820, swe_playoff=5)])
+    imp = importer(store, LeagueSeasonsSwe({}))
+    imp.update_champions()
+    imp.import_game_logs()
+    assert store.champions == [] and store.marked == []
+
+
+def test_summaries_of_a_swehockey_only_league_are_filled_from_swehockey_and_marked_loaded():
+    store = LoadStore([swe_season("2025/2026", "closed", 19820)])
+    swe = FakeSwe(SKATERS, GOALIES)
+    importer(store, swe).refresh_summaries()
+    assert swe.asked == 1 and ("ndhl_norra", "2025/2026", "regular", "stats") in store.marked

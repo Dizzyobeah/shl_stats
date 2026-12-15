@@ -11,7 +11,7 @@ from typing import Callable
 
 import requests
 
-from models import Game, GameRecord, Standing
+from models import Game, GameRecord, Standing, SweLeague, pick_series
 from playoff import Playoff
 
 BASE = "https://stats.swehockey.se"
@@ -78,14 +78,23 @@ class Swehockey:
     def seasons(self, league: str, skip: set[str] = frozenset()) -> dict[str, dict]:
         """{'2011/2012': {'regular': id, 'playoff': id}} for every season of a league. Each season page is fetched to read its
         series menu (the season menu may link any of its series); seasons in `skip` are not fetched."""
+        return self._seasons(f"/ScheduleAndResults/Overview/{ENTRY[league]}", series_ids, skip)
+
+    def league_seasons(self, league: SweLeague, skip: set[str] = frozenset()) -> dict[str, dict]:
+        """The same for a Swehockey-only league, keeping only the seasons that have a regular-season series by its name rule.
+        ponytail: leagues that share a competition (the two groups) each read its season pages again."""
+        return {k: v for k, v in self._seasons(league.entry, league.series, skip).items() if v["regular"]}
+
+    def _seasons(self, entry: str, pick, skip: set[str]) -> dict[str, dict]:
         out = {}
-        for path, label in _selects(self.get(f"/ScheduleAndResults/Overview/{ENTRY[league]}"))[0]:
+        for path, label in _selects(self.get(entry))[0]:
             if not re.fullmatch(r"\d{4}-\d{2}", label) or season_name(label) in skip:
                 continue  # 'Cups' and seasons already known
             page = self.get(path)
-            ids = series_ids(_selects(page)[1])
+            menu = _selects(page)
+            ids = pick(menu[1] if len(menu) > 1 else [])
             if ids == {"regular": None, "playoff": None}:  # a season with one series has no series menu (SHL 2019/20: playoffs cancelled)
-                ids = series_ids([(path, _text((re.search(r"<h1>(.*?)</h1>", page, re.S) or [None, ""])[1]))])
+                ids = pick([(path, _text((re.search(r"<h1>(.*?)</h1>", page, re.S) or [None, ""])[1]))])
             out[season_name(label)] = ids
         return out
 
@@ -203,12 +212,7 @@ def season_name(label: str) -> str:
 
 def series_ids(options: list[tuple[str, str]]) -> dict[str, int | None]:
     """The regular-season and playoff series among one season's series menu."""
-    out: dict[str, int | None] = {"regular": None, "playoff": None}
-    for path, name in options:
-        for stage, rx in (("regular", REGULAR), ("playoff", PLAYOFF)):
-            if out[stage] is None and path.startswith("/") and rx.match(name):
-                out[stage] = int(path.rstrip("/").rsplit("/", 1)[1])
-    return out
+    return pick_series(options, REGULAR, PLAYOFF)
 
 
 def players_by_team(page: str) -> tuple[list[SweSkater], list[SweGoalie]]:
@@ -272,8 +276,8 @@ def games(page: str) -> list[Game]:
 def schedule(page: str) -> list[GameRecord]:
     """The played games of a series' 'Schedule' page: one table row per game with date (and time), 'Home - Away' (playoff rows add
     the round after a line break), the result linked to /Game/Events/<id>, period scores, attendance and venue. The clubs are left
-    unresolved (home_id/away_id None)."""
-    out = []
+    unresolved (home_id/away_id None). Hockeyettan's table covers both groups and ends with a 'Group' column, which is not the venue."""
+    out, grouped = [], bool(re.search(r"<th[^>]*>\s*Group\s*</th>", page))
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
         game_id = re.search(r"/Game/Events/(\d+)", tr)
         raw = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)
@@ -284,7 +288,7 @@ def schedule(page: str) -> list[GameRecord]:
         if not (game_id and score and date and i is not None):
             continue  # a game not played yet has no result link
         home, _, away = _text(re.split(r"<br", raw[i])[0]).partition(" - ")
-        tail = cells[i + 2:]  # period scores, attendance, venue
+        tail = cells[i + 2:][:-1 if grouped else None]  # period scores, attendance, venue
         out.append(GameRecord(f"swe:{game_id[1]}", date, home_name=home.strip(), away_name=away.strip(), home_goals=int(score[1]),
                               away_goals=int(score[2]), venue=(tail[-1] or None) if tail else None, attendance=next((int(c) for c in tail if c.isdigit()), None)))
     return out

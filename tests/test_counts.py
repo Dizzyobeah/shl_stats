@@ -125,3 +125,20 @@ def test_search_finds_players_teams_and_seasons_ignoring_case_and_accents():
 def test_search_offers_at_most_a_few_hits_per_kind():
     index = SearchIndex(players=[("shl", f"u{i}", f"Ann {i}") for i in range(40)], teams=[], seasons=[])
     assert len(index.find("ann")) == SearchIndex.PER_KIND
+
+
+def test_careers_remember_each_club_with_the_latest_season_it_was_in():
+    rows = [
+        {**Z, "season": "2024/2025", "player_uuid": "u1", "player_name": "Ann", "team_code": "SKE", "team_uuid": "c1"},
+        {**Z, "season": "2025/2026", "player_uuid": "u1", "player_name": "Ann", "team_code": "SKE", "team_uuid": "c1"},
+        {**Z, "season": "2025/2026", "player_uuid": "u1", "player_name": "Ann", "team_code": "HV71", "team_uuid": "c2"},
+    ]
+    c = SkaterBook(rows).careers()[0]
+    assert c.clubs == [("SKE", "c1", "2025/2026"), ("HV71", "c2", "2025/2026")]
+    assert c.teams == ["SKE", "HV71"]  # the codes, as before
+
+
+def test_search_hits_name_the_league_by_its_label_when_given():
+    index = SearchIndex([], [("hockeyettan_norra", "swe:Luleå HF", "Luleå HF")], [("shl", "2019/2020")], labels={"hockeyettan_norra": "Hockeyettan Norra"})
+    assert [h.label for h in index.find("lulea")] == ["Luleå HF (Hockeyettan Norra)"]
+    assert [h.label for h in index.find("2019")] == ["2019/2020 (SHL)"]  # without a label: the key in capitals, as before

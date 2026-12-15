@@ -54,3 +54,42 @@ Known ids (2025-26): SHL regular 18263, playoffs 19791; SDHL regular 18267, play
 - Some old SHL playoff pages (2000/01, 2001/02, 2007/08-2009/10) list no games and no series rows.
 - Names differ from the league sites: `**` after the first name marks a player who changed teams (`Mäkinen, Eveliina**`); Swehockey drops accents (`Svejdova`); it uses current married names where sdhl.se keeps the old one (Mäkinen/Suonpää, Jansson/Van Noort); and a traded player has one row per team where sdhl.se may have one combined row. Match on names without accents, then on team plus games played.
 - Pages are large (Players By Team ~0.9 MB); pause between requests.
+
+## Other competitions (HockeyAllsvenskan, Hockeyettan, NDHL, U19 Dam)
+
+The same site and the same page layouts serve every competition of the federation, so `Swehockey.players`, `standings` and `schedule` (and the page parsers behind them) work on any series id. Only the ids and the series names differ. The app does not import these competitions; this is how to get their data. Checked December 2026 (2026-27 is the running season).
+
+| Competition | Entry id (2026-27) | Seasons on the site | Series of a season (names vary by era) |
+|---|---|---|---|
+| HockeyAllsvenskan (men, tier 2) | 20962 (`/ScheduleAndResults/Overview/20962`) | 2004-05 → now (23) | `HockeyAllsvenskan` (regular), `Slutspel HockeyAllsvenskan` (2026-27: 22156), `Play Out HockeyAllsvenskan` (22157). 2025-26: regular 18266, playoffs 19979, play-out 19978. |
+| Hockeyettan (men, tier 3) | 21041 (`/ScheduleAndResults/Schedule/21041`; its 2025-26 Overview page has no menus) | 2011-12 → now (16) | The entry id is the **parent** of two groups: `Hockeyettan Norra` 21043, `Hockeyettan Södra` 21044, then `Slutspel Hockeyettan` 22422 and `Play Out Hockeyettan` 22424. 2025-26: parent 18264, groups 18270/18271, `Hockeyettan Slutspel Norra/Södra` 19817/19818, plus `Kvalserien Norra/Södra/Västra/Östra till Hockeyettan` 20267-20270. |
+| NDHL (women, tier 2; `Dam HockeyAllsvenskan` before the rename) | Norra 20958, Södra 20959 | 2021-22 → now (6) | One id per group. 2025-26: Norra 19820, Södra 19821, `Dam HockeyAllsvenskan Slutspel` 19822. 2021-22 also had `Förkval inför play off till SDHL`. |
+| U19 Dam Nationell (women, juniors) | Norra 21000, Södra 21001 | 2021-22 → now (6) | One id per group. The season menu of 2025-26 links the playoffs (`U19 SM Slutspel`, 20411); its series menu then has no other series, so the regular-season ids come from the season's own pages. |
+
+How to get a competition's ids: open any of its pages, read the first `<select>` (every season, one id each, `Cups` = -1 is not a season), then open a season page and read the series `<select>` (`_selects(page)[1]` in `swehockey.py`). A season's menu entry may point at its playoffs, so always read the series list from the season page, as for SHL/SDHL above.
+
+### What each series serves
+
+All 200-OK pages below were checked on each of the four series. Rows are server-rendered; `Contacts` and `Live` render empty without JavaScript (nothing to parse).
+
+| Page | Path | Notes |
+|---|---|---|
+| Schedule | `/ScheduleAndResults/Schedule/<id>` | Round, date and time, `Home - Away`, result linked to `/Game/Events/<game id>`, period scores, spectators, venue. **Hockeyettan adds a trailing `Group` column** (Norra/Södra) and the parent id lists both groups (372 games on 21041 vs 43 on 21043), so `swehockey.schedule` drops that cell before it reads the venue. Played games only have a result link. |
+| Standings | `/ScheduleAndResults/Standings/<id>` | Same columns as above (`RK Team GP W T L GF:GA GD TP OTW OTL GWSW GWSL`). **Hockeyettan's parent id returns only Norra's table**: read Norra and Södra from 21043 and 21044. |
+| Overview, `?name=ByRound` | `/ScheduleAndResults/Overview/<id>` | Results by date and the standings table in one page. HockeyAllsvenskan playoffs use the series rows described under Gotchas. |
+| Players By Team | `/Teams/Info/PlayersByTeam/<id>` | Same 21 skater and 15 goalie columns. Hockeyettan's parent id returns **both groups** (1111 skaters, 112 goalies) while the group ids return one group each (538 and 52 for Norra). |
+| Team roster | `/Teams/Info/TeamRoster/<id>` | One section per team: `No Name Birthdate Position L/R Height Weight Nationality / Club Youth club` (names are `Last, First`, birthdate `YYYY-MM-DD`, height cm, weight kg). Players By Team has no birthdates, so use this page for them. |
+| Leader and team tables | `/Players/Statistics/<ScoringLeaders|GoalScoringLeaders|AssistLeaders|PlusMinusLeaders|DecisiveGoalLeaders|GWSLeaders|ScoringEfficiencyLeaders|PowerplayLeaders|ShorthandedLeaders|DefensemenLeaders|MostPenPlayers|LeadingGoaliesSVS|LeadingGoaliesGAA|LeadingGoaliesGWS|LeadingGoaliesGAGS>/<id>`, `/Teams/Statistics/<ScoringAndGoalkeeping|PowerplayAndPenaltyKilling|Faceoffs|FairPlay|ShorthandedGoals|Attendance|LeadingTrailing|ScoreTrailFirst|GoalForAgainst|WonPeriods>/<id>` | Leader pages are top 25 only. HockeyAllsvenskan also has `JuniorLeaders` and `LeadingJuniorGoalies`. Team tables list every team. |
+| Hockeyettan stats | the same paths | Hockeyettan's menu only lists Live and Schedule, but Players By Team, Standings, TeamRoster and the stats pages answer for its ids too. |
+
+### Using the importer's parsers on them
+
+```python
+from swehockey import Swehockey
+s = Swehockey()                          # pauses 1 s between requests
+skaters, goalies = s.players(20962)      # HockeyAllsvenskan 2026-27: 421 skaters, 43 goalies
+table = s.standings(21043)               # Hockeyettan Norra; 21044 for Södra
+games = s.schedule(21041)                # both groups; GameRecord(game_uuid='swe:<game id>', ...)
+```
+
+Teams are full club names (`Asplöven Haparanda Hockey Förening`, `IF Sundsvall Hockey`) or short codes (`AIK`, `LIF`), with no ids, so a club is told apart by name. Goalie rows set `ranked=False` until `mark_ranked` is applied; these competitions have no league-site data to fall back on.

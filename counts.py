@@ -124,6 +124,7 @@ class SkaterCareer:
     tppg: int = 0            # points per game, in hundredths
     rank: int | None = None
     uuid: str | None = None   # the player's id, if the rows had one (the profile page is keyed by it)
+    clubs: list = field(default_factory=list)   # (team code, club key, latest season) per club, for the links to the club pages
 
 
 @dataclass
@@ -144,6 +145,7 @@ class GoalieCareer:
     qualified: bool = False
     rank: int | None = None
     uuid: str | None = None
+    clubs: list = field(default_factory=list)
 
 
 class CareerBook:
@@ -172,12 +174,16 @@ class CareerBook:
         out: dict[str, dict] = {}
         for r in sorted(self.rows, key=lambda r: r["season"]):
             key = self.key(r)
-            p = out.setdefault(key, {"name": r["player_name"], "teams": [], "uuid": None if key.startswith("name:") else key, **{k: None for k in self.SUMMED}})
+            p = out.setdefault(key, {"name": r["player_name"], "teams": [], "clubs": {}, "uuid": None if key.startswith("name:") else key, **{k: None for k in self.SUMMED}})
             for k in self.SUMMED:
                 if r[k] is not None:
                     p[k] = (p[k] or 0) + r[k]
             if r["team_code"] not in p["teams"]:
                 p["teams"].append(r["team_code"])
+            if r.get("team_uuid"):
+                p["clubs"][r["team_uuid"]] = (r["team_code"], r["team_uuid"], r["season"])  # rows run oldest first: the latest season wins
+        for p in out.values():
+            p["clubs"] = list(p["clubs"].values())
         return out
 
     def careers(self) -> list:
@@ -237,9 +243,9 @@ class SearchIndex:
     Each hit links to its page. Players without a player id have no page, so they are not offered."""
     PER_KIND = 8
 
-    def __init__(self, players: list[tuple], teams: list[tuple], seasons: list[tuple]) -> None:
-        def entry(kind, league, name, params):  # the label names the league: both have a Skellefteå and a 2019/2020
-            return kind, f"{name} ({league.upper()})", f"/{kind}?{urlencode({'league': league, **params})}", name
+    def __init__(self, players: list[tuple], teams: list[tuple], seasons: list[tuple], labels: dict[str, str] | None = None) -> None:
+        def entry(kind, league, name, params):  # the label names the league: several have the same club name and season
+            return kind, f"{name} ({(labels or {}).get(league, league.upper())})", f"/{kind}?{urlencode({'league': league, **params})}", name
         self.entries = ([entry("player", lg, name, {"id": uuid}) for lg, uuid, name in players if uuid]
                         + [entry("team", lg, name, {"id": tid}) for lg, tid, name in teams]
                         + [entry("season", lg, name, {"name": name}) for lg, name in seasons])

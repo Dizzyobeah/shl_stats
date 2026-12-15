@@ -5,9 +5,10 @@ import streamlit as st
 
 from counts import Race
 from ui import fit_iframe, league, ready, store, theme_name
+from models import SWE_LEAGUES
 from views import Theme
 
-TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL (Riksserien until 2016), 2011/12 → now"}
+TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL (Riksserien until 2016), 2011/12 → now"} | {k: lg.heading for k, lg in SWE_LEAGUES.items()}
 TEMPLATE = pathlib.Path(__file__).parent / "race.html"
 
 

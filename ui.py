@@ -6,8 +6,6 @@ from views import Theme
 
 
 LEAGUES = {"SHL": "shl", "SDHL": "sdhl"} | {lg.label: lg.key for lg in SWE_LEAGUES.values()}  # label shown in the sidebar -> league key in the database
-TIERS = {"Top tier": ["SHL", "SDHL"], "Tier 2": ["HockeyAllsvenskan", "NDHL Norra", "NDHL Södra"],
-         "Tier 3": ["Hockeyettan Norra", "Hockeyettan Södra"], "Juniors": ["U19 Dam Norra", "U19 Dam Södra"]}  # the sidebar's first menu; its leagues are the second
 
 
 @st.cache_resource

@@ -251,3 +251,9 @@ def test_save_swe_season_adds_a_season_or_updates_only_its_series_ids():
     sql, params = conn.sql[0]
     assert "INSERT INTO season" in sql and "ON CONFLICT (league, name) DO UPDATE SET swe_regular" in sql and "state = " not in sql.split("DO UPDATE")[1]
     assert params == ("ndhl_norra", "2026/2027", "active", 20958, None)
+
+
+def test_a_logo_url_is_only_set_where_the_club_has_none():
+    conn = FakeConn()
+    Store(conn).save_logo_url("swe:Piteå HC", "u/p.png")
+    assert conn.sql == [("UPDATE team SET logo_url = %s WHERE team_id = %s AND logo_url IS NULL", ("u/p.png", "swe:Piteå HC"))]

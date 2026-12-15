@@ -568,3 +568,43 @@ def test_summaries_of_a_swehockey_only_league_are_filled_from_swehockey_and_mark
     swe = FakeSwe(SKATERS, GOALIES)
     importer(store, swe).refresh_summaries()
     assert swe.asked == 1 and ("ndhl_norra", "2025/2026", "regular", "stats") in store.marked
+
+
+class LogoStore:
+    def __init__(self, missing):
+        self.missing, self.saved = missing, {}
+
+    def swe_teams_without_logo(self):
+        return self.missing
+
+    def save_logo_url(self, team_id, url):
+        self.saved[team_id] = url
+
+
+class ClubsSwe:
+    def __init__(self, clubs):
+        self._clubs, self.asked = clubs, 0
+
+    def clubs(self):
+        self.asked += 1
+        return self._clubs
+
+
+def test_logos_of_swehockey_only_clubs_come_from_the_district_pages_by_name():
+    from models import DistrictClub
+    clubs = [DistrictClub("Piteå", "u/pitea.png", "Norrbotten", "Region Norr"), DistrictClub("Visby Roma", "u/visby.png", "Gotland", "Region Öst"),
+             DistrictClub("Västerås", "u/vasteras.png", "Västmanland", "Region Väst")]
+    store = LogoStore({"swe:Piteå HC": "Piteå HC", "swe:Visby/Roma HK": "Visby/Roma HK", "swe:Okänd IF": "Okänd IF"})
+    importer(store, ClubsSwe(clubs)).import_club_logos()
+    assert store.saved == {"swe:Piteå HC": "u/pitea.png", "swe:Visby/Roma HK": "u/visby.png"}  # an unknown club keeps no logo
+
+
+def test_no_district_page_is_fetched_when_every_club_has_a_logo_or_swehockey_is_down():
+    swe = ClubsSwe([])
+    importer(LogoStore({}), swe).import_club_logos()
+    assert swe.asked == 0
+
+    class Down:
+        def clubs(self):
+            raise requests.ConnectionError("down")
+    importer(LogoStore({"swe:A": "A"}), Down()).import_club_logos()

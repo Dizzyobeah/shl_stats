@@ -50,9 +50,30 @@ def pick_series(options: list[tuple[str, str]], regular: re.Pattern, playoff: re
     return out
 
 
+# stats.swehockey.se/District/<slug>: the clubs of each district (landskap), grouped by the federation's four regions as in its Clubs menu.
+REGIONS = {
+    "Region Syd": {"Blekinge": "Blekinge", "Bohuslän-Dals": "BohuslanDals", "Göteborg": "Goteborg", "Skåne": "Skane", "Småland": "Smaland",
+                   "Västergötland": "Vastergotland", "Östergötland": "Ostergotland"},
+    "Region Väst": {"Dalarna": "Dalarna", "Gästrikland": "Gastrikland", "Hälsingland": "Halsingland", "Värmland": "Varmland",
+                    "Västmanland": "Vastmanland", "Örebro": "Orebro"},
+    "Region Öst": {"Gotland": "Gotland", "Stockholm": "Stockholm", "Södermanland": "Sodermanland", "Uppland": "Uppland"},
+    "Region Norr": {"Jämtl. Härjedalen": "JamtlHarjedalen", "Medelpad": "Medelpad", "Norrbotten": "Norrbotten", "Västerbotten": "Vasterbotten",
+                    "Ångermanland": "Angermanland"},
+}
+
+
+@dataclass(frozen=True)
+class DistrictClub:
+    """A club on a district page: its name there (often shorter than in a league table: 'Piteå'), logo url, landskap and region."""
+    name: str
+    logo: str
+    landskap: str
+    region: str
+
+
 @dataclass(frozen=True)
 class SweLeague:
-    """A league only stats.swehockey.se has: no league site, no player ids, no logos. `entry` is any of its series pages (its season menu
+    """A league only stats.swehockey.se has: no league site, no player ids; logos come from the district pages. `entry` is any of its series pages (its season menu
     lists every season); `regular` and `playoff` match the names of the series to read among a season's series, so a season without a
     regular-season match (a league that did not exist yet, or had other groups) is not imported. Groups with separate tables are separate leagues."""
     key: str

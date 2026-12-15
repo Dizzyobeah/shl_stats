@@ -87,7 +87,7 @@ class TeamMatcher:
 
     @staticmethod
     def _norm(name: str) -> str:
-        return re.sub(r"[\s.\-]", "", name.casefold())
+        return re.sub(r"[\s.\-/]", "", name.casefold())
 
     def match(self, name: str) -> str | None:
         """The candidate's name (or its part before '/') must be contained in the name, ignoring case and spaces; the longest

@@ -11,7 +11,7 @@ from typing import Callable
 
 import requests
 
-from models import Game, GameRecord, Standing, SweLeague, pick_series
+from models import REGIONS, DistrictClub, Game, GameRecord, Standing, SweLeague, pick_series
 from playoff import Playoff
 
 BASE = "https://stats.swehockey.se"
@@ -109,6 +109,16 @@ class Swehockey:
 
     def schedule(self, series: int) -> list[GameRecord]:
         return schedule(self.get(f"/ScheduleAndResults/Schedule/{series}"))
+
+    def clubs(self) -> list[DistrictClub]:
+        """Every club of the 22 district pages, tagged with its region and landskap."""
+        return [DistrictClub(name, logo, landskap, region) for region, districts in REGIONS.items() for landskap, slug in districts.items()
+                for name, logo in district_clubs(self.get(f"/District/{slug}"))]
+
+
+def district_clubs(page: str) -> list[tuple[str, str]]:
+    """[(name, logo url)] of a district page: one figure per club, the logo image followed by the name caption."""
+    return [(_text(name), logo) for logo, name in re.findall(r'<img[^>]*src="([^"]+)"[^>]*/>\s*<figcaption[^>]*>(.*?)</figcaption>', page, re.S)]
 
 
 def _text(s: str) -> str:

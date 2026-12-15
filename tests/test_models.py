@@ -197,3 +197,10 @@ def test_every_league_has_a_label_and_a_title_for_the_pages():
     from models import SWE_LEAGUES
     assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 7
     assert all(k == lg.key and lg.title and lg.entry.startswith("/ScheduleAndResults/") for k, lg in SWE_LEAGUES.items())
+
+
+def test_regions_list_the_22_districts_by_region():
+    from models import REGIONS
+    assert list(REGIONS) == ["Region Syd", "Region Väst", "Region Öst", "Region Norr"]
+    assert [len(d) for d in REGIONS.values()] == [7, 6, 4, 5]
+    assert REGIONS["Region Syd"]["Bohuslän-Dals"] == "BohuslanDals"

@@ -59,9 +59,17 @@ def test_league_teams_and_assets_shape_rows():
     assert store.team_assets() == {"1": TeamAsset("#111", None)}
 
 
-def test_teams_missing_uuid_names_the_season_to_refetch():
+def test_teams_missing_uuid_names_the_season_to_refetch_of_one_league():
     conn = FakeConn({"team_uuid IS NULL": [{"league": "shl", "season": "2025/2026", "ssgt": "x"}]})
-    assert Store(conn).teams_missing_uuid() == [{"league": "shl", "season": "2025/2026", "ssgt": "x"}]
+    assert Store(conn).teams_missing_uuid("shl") == [{"league": "shl", "season": "2025/2026", "ssgt": "x"}]
+    assert conn.sql[0][1] == ("shl",) and "s.league = %s" in conn.sql[0][0]
+
+
+def test_logo_and_champion_queries_take_one_league():
+    conn = FakeConn()
+    store = Store(conn)
+    store.logos_missing("sdhl"); store.seasons_without_champion("sdhl"); store.swe_teams_without_logo("hockeyallsvenskan")
+    assert [p for _, p in conn.sql] == [("sdhl",), ("sdhl",), ("hockeyallsvenskan",)]
 
 
 def test_team_uuid_map():
@@ -257,3 +265,48 @@ def test_a_logo_url_is_only_set_where_the_club_has_none():
     conn = FakeConn()
     Store(conn).save_logo_url("swe:Piteå HC", "u/p.png")
     assert conn.sql == [("UPDATE team SET logo_url = %s WHERE team_id = %s AND logo_url IS NULL", ("u/p.png", "swe:Piteå HC"))]
+
+
+def test_save_swe_season_replaces_the_seasons_series_menu_in_order():
+    conn = FakeConn()
+    Store(conn).save_swe_season("hockeyallsvenskan", "2024/2025", "closed", 15986, 17571, [(15986, "HockeyAllsvenskan"), (17571, "Slutspel HockeyAllsvenskan")])
+    assert conn.sql[1] == ("DELETE FROM swe_series WHERE league = %s AND season = %s", ("hockeyallsvenskan", "2024/2025"))
+    assert [q[1] for q in conn.sql[2:]] == [("hockeyallsvenskan", "2024/2025", 15986, "HockeyAllsvenskan", 0),
+                                            ("hockeyallsvenskan", "2024/2025", 17571, "Slutspel HockeyAllsvenskan", 1)]
+
+
+def test_enqueue_queues_a_league_once_while_it_is_queued_or_running():
+    conn = FakeConn()
+    Store(conn).enqueue("shl")
+    sql, params = conn.sql[0]
+    assert sql.startswith("INSERT INTO import_job (league)") and "ON CONFLICT (league) WHERE state IN ('queued', 'running') DO NOTHING" in sql
+    assert params == ("shl",)
+
+
+def test_claim_job_takes_the_oldest_queued_job_without_waiting_for_others_and_reclaims_a_dead_workers_job():
+    conn = FakeConn({"FOR UPDATE SKIP LOCKED": [{"id": 7, "league": "sdhl"}]})
+    job = Store(conn).claim_job("worker-1")
+    sql, params = conn.sql[0]
+    assert job == {"id": 7, "league": "sdhl"} and params == ("worker-1",)
+    assert "state = 'queued' OR (state = 'running' AND started_at < now() - interval '24 hours')" in sql  # ponytail: a dead worker's job waits a day
+    assert "ORDER BY queued_at, id FOR UPDATE SKIP LOCKED LIMIT 1" in sql and "RETURNING id, league" in sql
+
+
+def test_claim_job_returns_none_when_nothing_is_queued():
+    assert Store(FakeConn()).claim_job("w") is None
+
+
+def test_finish_job_marks_done_or_failed_with_the_error():
+    conn = FakeConn()
+    Store(conn).finish_job(7, None)
+    Store(conn).finish_job(8, "ReadTimeout")
+    assert conn.sql[0][1] == (None, None, 7) and conn.sql[1][1] == ("ReadTimeout", "ReadTimeout", 8)
+    assert "CASE WHEN %s::text IS NULL THEN 'done' ELSE 'failed' END" in conn.sql[0][0]
+
+
+def test_init_runs_the_schema_under_an_advisory_lock_so_instances_starting_together_do_not_race():
+    import db
+    conn = FakeConn()
+    db.init(conn)
+    assert conn.sql[0][0] == "SELECT pg_advisory_lock(%s)" and conn.sql[-1][0] == "SELECT pg_advisory_unlock(%s)"
+    assert conn.sql[0][1] == conn.sql[-1][1] == (db.LOCK_KEY,)

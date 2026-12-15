@@ -88,18 +88,40 @@ class SweLeague:
     def heading(self) -> str:
         return f"{self.title}, {self.since} → now"
 
-    def series(self, options: list[tuple[str, str]]) -> dict[str, int | None]:
-        return pick_series(options, self.regular, self.playoff)
+    def series(self, options: list[tuple[str, str]]) -> dict:
+        """The regular and playoff ids, and `series`: every series of the season's menu [(id, name)], whatever it is (see SERIES_KINDS)."""
+        every = [(int(p.rstrip("/").rsplit("/", 1)[1]), n) for p, n in options if p.startswith("/")]
+        return pick_series(options, self.regular, self.playoff) | {"series": every}
 
 
 def _swe(key: str, label: str, title: str, since: str, entry: int, regular: str, playoff: str | None = None) -> SweLeague:
     return SweLeague(key, label, title, since, f"/ScheduleAndResults/Overview/{entry}", re.compile(regular, re.I), re.compile(playoff, re.I) if playoff else None)
 
 
+# What a series of a season's menu is, by name (first match wins). HockeyAllsvenskan's menu changed often: until 2008/09 "Playoff till
+# Kvalserien" and "Kval till HockeyAllsvenskan", 2010-12 "Förkval till Kvalserien", 2012-14 "PlayOff-serien", 2014/15-2019/20 "Slutspelsserien"
+# (in 2016/17 "Slutspel inför Direktkval till SHL"), a final, "Direktkval till SHL" with its "Play Off inför direktkval", and since 2020/21
+# "Slutspel HockeyAllsvenskan" and "Play Out". The kinds are shown on the season and series pages.
+SERIES_KINDS = (
+    ("final", re.compile(r"(HockeyAllsvenska finalen|Final\b.*HockeyAllsvensk|Finalen)", re.I)),
+    ("direktkval", re.compile(r".*direktkval", re.I)),
+    ("playoff", re.compile(r"(Slutspel HockeyAllsvenskan|(HA )?Slutspelsserien|PlayOff-serien|Playoff till Kvalserien)$", re.I)),
+    ("playout", re.compile(r"Play Out", re.I)),
+    ("qualification", re.compile(r"(Kval till|Förkval till|Kvalserien)", re.I)),
+    ("regular", re.compile(r"(HockeyAllsvenskan|Allsvenskan.*|SuperAllsvenskan)$", re.I)),
+)
+SERIES_KIND_LABEL = {"regular": "Regular season", "playoff": "Playoffs", "final": "Final", "direktkval": "Direct qualification to SHL",
+                     "playout": "Play out", "qualification": "Qualification", "other": "Other"}
+
+
+def series_kind(name: str) -> str:
+    return next((kind for kind, rx in SERIES_KINDS if rx.match(name)), "other")
+
+
 # ponytail: Hockeyettan Västra/Östra (groups until 2024/25), Division 1 A-F (before 2014/15), the playoffs of the two-group leagues (one series
 # for both groups) and the older U19 cups are not read; add a SweLeague (or a playoff pattern) for any of them.
 SWE_LEAGUES = {lg.key: lg for lg in (
-    _swe("hockeyallsvenskan", "HockeyAllsvenskan", "HockeyAllsvenskan (men, tier 2)", "2005/06", 20962, r"HockeyAllsvenskan$", r"Slutspel HockeyAllsvenskan$"),
+    _swe("hockeyallsvenskan", "HockeyAllsvenskan", "HockeyAllsvenskan (men, tier 2)", "2005/06", 20962, r"HockeyAllsvenskan$", r"(Slutspel HockeyAllsvenskan|(HA )?Slutspelsserien|Slutspel inför Direktkval till SHL|PlayOff-serien|Playoff till Kvalserien)$"),
     _swe("hockeyettan_norra", "Hockeyettan Norra", "Hockeyettan Norra (men, tier 3)", "2014/15", 21043, r"(ATG )?Hockey ?ettan Norra$"),
     _swe("hockeyettan_sodra", "Hockeyettan Södra", "Hockeyettan Södra (men, tier 3)", "2014/15", 21044, r"(ATG )?Hockey ?ettan Södra$"),
     _swe("ndhl_norra", "NDHL Norra", "NDHL Norra (women, tier 2; Dam HockeyAllsvenskan until 2026)", "2021/22", 20958, r"(NDHL|Dam HockeyAllsvenskan) Norra$"),

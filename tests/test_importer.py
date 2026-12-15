@@ -90,7 +90,7 @@ class FakeStore:
     def league_teams(self, league, season=None):
         return self.teams
 
-    def seasons_without_champion(self):
+    def seasons_without_champion(self, league=None):
         return self._seasons
 
     def set_champion(self, *a):
@@ -152,7 +152,7 @@ def test_update_champions_stores_the_matched_club_and_skips_stopped_finals():
     store = FakeStore(teams={"1": "Luleå/MSSK"}, seasons=seasons)
     imp = importer(store)
     imp.champions = type("F", (), {"find": lambda self, s, teams: "1"})()
-    imp.update_champions()
+    imp.update_champions("shl")
     assert store.champions == [("sdhl", "2022/2023", "1", "Luleå/MSSK")]
 
 
@@ -165,7 +165,7 @@ class GameStore(FakeStore):
         self.replaced, self.profiles, self.logs, self.saved = [], [], [], []
 
     def seasons(self, league=None):
-        return self.all
+        return [s for s in self.all if league in (None, s["league"])]
 
     def team_ids_by_uuid(self):
         return {"ua": "A", "ub": "B"}
@@ -192,7 +192,7 @@ class GameStore(FakeStore):
     def replace_game_log(self, league, season, uuid, games):
         self.saved.append((league, season, uuid, len(games)))
 
-    def teams_missing_uuid(self):
+    def teams_missing_uuid(self, league=None):
         return self.no_uuid
 
     def save_standings(self, league, season, rows):
@@ -225,15 +225,15 @@ def season(league="shl", state="closed", **kw):
 def test_import_games_resolves_site_clubs_by_uuid_and_skips_stored_closed_seasons():
     rec = GameRecord("g", "2026-01-01", home_uuid="ua", away_uuid="ub", home_goals=1, away_goals=0)
     store = GameStore([season()])
-    importer(store, sites={"shl": GameSite("shl", [rec])}).import_games()
+    importer(store, sites={"shl": GameSite("shl", [rec])}).import_games("shl")
     kind, league, name, stage, rows = store.replaced[0]
     assert (kind, league, name, stage) == (GameRecord, "shl", "2025/2026", "regular") and (rows[0].home_id, rows[0].away_id) == ("A", "B")
     stored = GameStore([season()])
     stored.is_loaded = lambda *a: True  # the closed season's games were loaded by an earlier run
-    importer(stored, sites={"shl": GameSite("shl", [rec])}).import_games()
+    importer(stored, sites={"shl": GameSite("shl", [rec])}).import_games("shl")
     assert stored.replaced == []
     live = GameStore([season(state="active")], stored=5)
-    importer(live, sites={"shl": GameSite("shl", [rec])}).import_games()
+    importer(live, sites={"shl": GameSite("shl", [rec])}).import_games("shl")
     assert len(live.replaced) == 1
 
 
@@ -242,7 +242,7 @@ def test_import_games_for_sdhl_reads_swehockeys_schedule_and_matches_names():
         def schedule(self, series):
             return [GameRecord("swe:1", "2026-01-01", home_name="Alpha HC", away_name="Nobody", home_goals=2, away_goals=1)]
     store = GameStore([season("sdhl", swe_regular=7)])
-    importer(store, Swe(), sites={"sdhl": GameSite("sdhl")}).import_games()
+    importer(store, Swe(), sites={"sdhl": GameSite("sdhl")}).import_games("sdhl")
     rows = store.replaced[0][4]
     assert (rows[0].home_id, rows[0].away_id) == ("A", None)
 
@@ -250,23 +250,23 @@ def test_import_games_for_sdhl_reads_swehockeys_schedule_and_matches_names():
 def test_import_profiles_saves_found_players_only():
     store = GameStore([], missing=["u1"])
     imp = importer(store, sites={"shl": GameSite("shl", profile=PlayerProfile("u1", "Ann")), "sdhl": GameSite("sdhl")})
-    imp.import_profiles()
+    imp.import_profiles("shl")
     assert store.profiles == [("shl", "u1")]  # sdhl has no page for it
     store2 = GameStore([], missing=["u1"])
-    importer(store2, sites={"shl": GameSite("shl"), "sdhl": GameSite("sdhl")}).import_profiles()
+    importer(store2, sites={"shl": GameSite("shl"), "sdhl": GameSite("sdhl")}).import_profiles("shl")
     assert store2.profiles == []
 
 
 def test_import_game_logs_only_for_leagues_with_logs_and_refetches_the_active_season():
     log = [SkaterGame("u", "2026-01-01", "A", "B", "regular", "Regular season")]
     store = GameStore([season(state="active"), season("sdhl")], to_log=["u"])
-    importer(store, sites={"shl": GameSite("shl", log=log), "sdhl": GameSite("sdhl")}).import_game_logs()
+    importer(store, sites={"shl": GameSite("shl", log=log), "sdhl": GameSite("sdhl")}).import_game_logs("shl")
     assert store.logs == [("shl", "2025/2026", True)] and store.saved == [("shl", "2025/2026", "u", 1)]
 
 
 def test_fill_team_uuids_fetches_each_season_until_no_club_lacks_one():
     store = GameStore([], no_uuid=[{"league": "shl", "season": "2025/2026", "ssgt": "a"}, {"league": "shl", "season": "2024/2025", "ssgt": "b"}])
-    importer(store, sites={"shl": GameSite("shl")}).fill_team_uuids()
+    importer(store, sites={"shl": GameSite("shl")}).fill_team_uuids("shl")
     assert store.written == [("shl", "2025/2026"), ("shl", "2024/2025")]
 
 
@@ -324,13 +324,13 @@ def test_refresh_is_due_when_never_run_or_a_day_old():
 
 def test_a_closed_stage_already_loaded_is_not_fetched_again():
     store, site = LoadStore([CLOSED], loaded={("shl", "2000/2001", "regular", "stats"), ("shl", "2000/2001", "playoffs", "stats")}), CountingSite()
-    importer(store, sites={"shl": site}).refresh_summaries()
+    importer(store, sites={"shl": site}).refresh_summaries("shl")
     assert site.calls == [] and store.marked == []
 
 
 def test_a_closed_stage_is_fetched_once_and_then_marked_loaded():
     store, site = LoadStore([CLOSED]), CountingSite()
-    importer(store, sites={"shl": site}).refresh_summaries()
+    importer(store, sites={"shl": site}).refresh_summaries("shl")
     assert ("skaters", "r") in site.calls and ("goalies", "p") in site.calls
     assert ("shl", "2000/2001", "regular", "stats") in store.marked and ("shl", "2000/2001", "playoffs", "stats") in store.marked
 
@@ -338,20 +338,20 @@ def test_a_closed_stage_is_fetched_once_and_then_marked_loaded():
 def test_an_active_season_is_refreshed_every_time_and_never_marked():
     active = {**CLOSED, "state": "active", "playoff_state": None, "playoff_ssgt": None}
     store, site = LoadStore([active], loaded={("shl", "2000/2001", "regular", "stats")}), CountingSite()
-    importer(store, sites={"shl": site}).refresh_summaries()
+    importer(store, sites={"shl": site}).refresh_summaries("shl")
     assert ("skaters", "r") in site.calls and store.marked == []
 
 
 def test_a_failed_fetch_is_not_marked_so_it_is_tried_again_next_time():
     store, site = LoadStore([{**CLOSED, "playoff_ssgt": None, "playoff_state": None}]), CountingSite(fail=True)
-    importer(store, sites={"shl": site}).refresh_summaries()
+    importer(store, sites={"shl": site}).refresh_summaries("shl")
     assert ("shl", "2000/2001", "regular", "stats") not in store.marked  # the regular season failed: tried again next time
 
 
 def test_games_of_a_closed_stage_are_fetched_once():
     loaded = LoadStore([CLOSED], loaded={("shl", "2000/2001", "regular", "games")})
     site = CountingSite()
-    importer(loaded, sites={"shl": site}).import_games()
+    importer(loaded, sites={"shl": site}).import_games("shl")
     assert [c for c in site.calls if c[0] == "games"] == [("games", "p")]  # only the playoffs, which are not loaded yet
     assert ("shl", "2000/2001", "playoffs", "games") in loaded.marked and ("shl", "2000/2001", "regular", "games") not in loaded.marked
 
@@ -359,17 +359,17 @@ def test_games_of_a_closed_stage_are_fetched_once():
 def test_champion_of_a_closed_playoff_is_looked_up_once_even_when_none_is_found():
     seasons = [{"league": "shl", "name": "2019/2020", "playoff_ssgt": "p", "swe_playoff": None}]
     store = LoadStore([])
-    store.seasons_without_champion = lambda: seasons
+    store.seasons_without_champion = lambda league=None: seasons
     imp = importer(store)
     imp.champions = type("F", (), {"find": lambda self, s, teams: None})()
-    imp.update_champions()
+    imp.update_champions("shl")
     assert store.marked == [("shl", "2019/2020", "playoffs", "champion")]
     store2 = LoadStore([], loaded={("shl", "2019/2020", "playoffs", "champion")})
-    store2.seasons_without_champion = lambda: seasons
+    store2.seasons_without_champion = lambda league=None: seasons
     finder = type("F", (), {"find": lambda self, s, teams: (_ for _ in ()).throw(AssertionError("searched again"))})()
     imp2 = importer(store2)
     imp2.champions = finder
-    imp2.update_champions()
+    imp2.update_champions("shl")
 
 
 class TeamStore(LoadStore):
@@ -401,13 +401,13 @@ def test_team_stats_of_a_closed_season_are_fetched_once_and_active_ones_every_ti
     closed = {**CLOSED, "name": "2000/2001"}
     active = {**CLOSED, "name": "2026/2027", "state": "active", "playoff_state": None, "playoff_ssgt": None}
     store, site = TeamStore([closed, active], stored={("shl", "2000/2001")}), TeamSite()
-    importer(store, sites={"shl": site}).import_team_stats()
+    importer(store, sites={"shl": site}).import_team_stats("shl")
     assert site.calls == ["2026/2027"] and store.saved == [("shl", "2026/2027", ["u1"])]
 
 
 def test_a_season_whose_team_tables_fail_is_skipped_and_tried_next_time():
     store, site = TeamStore([{**CLOSED, "name": "1999/2000"}, CLOSED]), TeamSite(fail={"1999/2000"})
-    importer(store, sites={"shl": site}).import_team_stats()
+    importer(store, sites={"shl": site}).import_team_stats("shl")
     assert store.saved == [("shl", "2000/2001", ["u1"])]
 
 
@@ -437,7 +437,7 @@ class ClubStore(LoadStore):
 
 def test_rows_without_a_club_uuid_get_the_code_seen_later_or_that_seasons_club_by_name():
     store = ClubStore()
-    importer(store).fill_row_clubs()
+    importer(store).fill_row_clubs("sdhl")
     assert store.set == [("sdhl", "2011/2012", "AIK", "f7c8-ebbfpOmDR"), ("sdhl", "2011/2012", "Linköpings HC", "41c4-f497qK7AF"),
                          ("sdhl", "2011/2012", "Ormsta HC", "swe:Ormsta HC"), ("sdhl", "2011/2012", "OIK", "OIK")]
     # 'Nowhere IK' matches no club: left as it is; 'OIK' is the team id of a club gone before the site had uuids (Örebro)
@@ -468,7 +468,7 @@ class ClubPageStore(LoadStore):
 
 def test_every_club_page_is_fetched_on_each_daily_run_and_a_failed_one_is_skipped():
     store, site = ClubPageStore({"shl": ["a", "bad", "c"], "sdhl": []}), ClubSite(fail={"bad"})
-    importer(store, sites={"shl": site}).import_clubs()
+    importer(store, sites={"shl": site}).import_clubs("shl")
     assert site.calls == ["a", "bad", "c"] and store.saved == [("shl", "u-a"), ("shl", "u-c")]
 
 
@@ -491,8 +491,9 @@ class SweLeagueStore(LoadStore):
     def newest_season(self, league):
         return max([s["name"] for s in self.all], default=None)
 
-    def save_swe_season(self, league, name, state, regular, playoff):
+    def save_swe_season(self, league, name, state, regular, playoff, series=()):
         self.saved_seasons.append((league, name, state, regular, playoff))
+        self.series = getattr(self, "series", {}) | {(league, name): series}
         self.all.append({"league": league, "name": name, "state": state, "swe_regular": regular, "swe_playoff": playoff, "ssgt": None})
 
     def has_standings(self, league, name):
@@ -523,8 +524,9 @@ def swe_season(name, state="closed", regular=1, **kw):
 
 def test_a_swehockey_only_league_adds_its_seasons_with_the_newest_active_and_loads_their_standings():
     store = SweLeagueStore([])
-    swe = LeagueSeasonsSwe({"2026/2027": {"regular": 20958, "playoff": None}, "2025/2026": {"regular": 19820, "playoff": None}})
+    swe = LeagueSeasonsSwe({"2026/2027": {"regular": 20958, "playoff": None, "series": [(20958, "NDHL Norra")]}, "2025/2026": {"regular": 19820, "playoff": None, "series": []}})
     importer(store, swe).import_swe_league("ndhl_norra")
+    assert store.series[("ndhl_norra", "2026/2027")] == [(20958, "NDHL Norra")]  # the season's whole series menu is stored with it
     assert sorted(store.saved_seasons) == [("ndhl_norra", "2025/2026", "closed", 19820, None), ("ndhl_norra", "2026/2027", "active", 20958, None)]
     assert sorted(store.standings) == [("ndhl_norra", "2025/2026", ["Club 19820"]), ("ndhl_norra", "2026/2027", ["Club 20958"])]
 
@@ -551,22 +553,22 @@ def test_games_of_a_swehockey_only_league_come_from_its_schedule_without_any_lea
         def schedule(self, series):
             return [GameRecord("swe:1", "2026-01-01", home_name="Alpha HC", away_name="Beta", home_goals=2, away_goals=1)]
     store = GameStore([season("ndhl_norra", ssgt=None, swe_regular=7)])
-    importer(store, Swe(), sites={}).import_games()
+    importer(store, Swe(), sites={}).import_games("ndhl_norra")
     assert store.replaced[0][1:4] == ("ndhl_norra", "2025/2026", "regular") and store.replaced[0][4][0].home_id == "A"
 
 
 def test_champions_and_game_logs_skip_leagues_without_a_site():
     store = SweLeagueStore([swe_season("2025/2026", "closed", 19820, swe_playoff=5)])
     imp = importer(store, LeagueSeasonsSwe({}))
-    imp.update_champions()
-    imp.import_game_logs()
+    imp.update_champions("ndhl_norra")
+    imp.import_game_logs("ndhl_norra")
     assert store.champions == [] and store.marked == []
 
 
 def test_summaries_of_a_swehockey_only_league_are_filled_from_swehockey_and_marked_loaded():
     store = LoadStore([swe_season("2025/2026", "closed", 19820)])
     swe = FakeSwe(SKATERS, GOALIES)
-    importer(store, swe).refresh_summaries()
+    importer(store, swe).refresh_summaries("ndhl_norra")
     assert swe.asked == 1 and ("ndhl_norra", "2025/2026", "regular", "stats") in store.marked
 
 
@@ -574,7 +576,7 @@ class LogoStore:
     def __init__(self, missing):
         self.missing, self.saved = missing, {}
 
-    def swe_teams_without_logo(self):
+    def swe_teams_without_logo(self, league=None):
         return self.missing
 
     def save_logo_url(self, team_id, url):
@@ -595,16 +597,126 @@ def test_logos_of_swehockey_only_clubs_come_from_the_district_pages_by_name():
     clubs = [DistrictClub("Piteå", "u/pitea.png", "Norrbotten", "Region Norr"), DistrictClub("Visby Roma", "u/visby.png", "Gotland", "Region Öst"),
              DistrictClub("Västerås", "u/vasteras.png", "Västmanland", "Region Väst")]
     store = LogoStore({"swe:Piteå HC": "Piteå HC", "swe:Visby/Roma HK": "Visby/Roma HK", "swe:Okänd IF": "Okänd IF"})
-    importer(store, ClubsSwe(clubs)).import_club_logos()
+    importer(store, ClubsSwe(clubs)).import_club_logos("ndhl_norra")
     assert store.saved == {"swe:Piteå HC": "u/pitea.png", "swe:Visby/Roma HK": "u/visby.png"}  # an unknown club keeps no logo
 
 
 def test_no_district_page_is_fetched_when_every_club_has_a_logo_or_swehockey_is_down():
     swe = ClubsSwe([])
-    importer(LogoStore({}), swe).import_club_logos()
+    importer(LogoStore({}), swe).import_club_logos("ndhl_norra")
     assert swe.asked == 0
 
     class Down:
         def clubs(self):
             raise requests.ConnectionError("down")
-    importer(LogoStore({"swe:A": "A"}), Down()).import_club_logos()
+    importer(LogoStore({"swe:A": "A"}), Down()).import_club_logos("ndhl_norra")
+
+
+class QueueStore:
+    """The shared import queue and refresh states the Worker uses (what db.Store does with import_job and import_state)."""
+
+    def __init__(self, states=None):
+        self.jobs, self.states, self.next_id = [], dict(states or {}), 1
+
+    def enqueue(self, league):
+        if any(j["league"] == league and j["state"] in ("queued", "running") for j in self.jobs):
+            return False
+        self.jobs.append({"id": self.next_id, "league": league, "state": "queued", "error": None})
+        self.next_id += 1
+        return True
+
+    def claim_job(self, worker):
+        job = next((j for j in self.jobs if j["state"] == "queued"), None)
+        if job:
+            job["state"], job["worker"] = "running", worker
+        return job
+
+    def finish_job(self, job_id, error):
+        job = next(j for j in self.jobs if j["id"] == job_id)
+        job["state"], job["error"] = ("failed" if error else "done"), error
+
+    def get_state(self, key):
+        return self.states.get(key)
+
+    def set_state(self, key):
+        self.states[key] = NOW
+
+
+NOW = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
+
+
+class RecordingImporter(Importer):
+    """Records the league steps import_league runs, in order; `fail` makes one of them raise."""
+
+    def __init__(self, store, fail=None):
+        super().__init__(store, {}, FakeSwehockey(), pause=0)
+        self.ran, self.fail = [], fail
+        for step in ("discover_seasons", "discover_swehockey", "league_standings", "import_swe_league", "import_club_logos", "fetch_logos",
+                     "refresh_summaries", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
+                     "import_clubs", "import_profiles", "import_game_logs"):
+            setattr(self, step, (lambda name: lambda league: self._step(name, league))(step))
+
+    def _step(self, name, league):
+        if name == self.fail:
+            raise requests.ConnectionError("down")
+        self.ran.append((name, league))
+
+
+def test_import_league_runs_the_steps_of_a_site_league_then_marks_its_refresh():
+    store = QueueStore()
+    imp = RecordingImporter(store)
+    imp.import_league("shl")
+    assert [s for s, _ in imp.ran] == ["discover_seasons", "discover_swehockey", "league_standings", "import_club_logos", "fetch_logos",
+                                       "refresh_summaries", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games",
+                                       "import_team_stats", "import_clubs", "import_profiles", "import_game_logs"]
+    assert {l for _, l in imp.ran} == {"shl"} and store.states == {"refresh:shl": NOW}
+
+
+def test_import_league_of_a_swehockey_only_league_loads_its_seasons_from_swehockey():
+    imp = RecordingImporter(QueueStore())
+    imp.import_league("ndhl_norra")
+    assert imp.ran[0] == ("import_swe_league", "ndhl_norra") and ("discover_seasons", "ndhl_norra") not in imp.ran
+
+
+def test_a_failed_league_import_does_not_mark_its_refresh_so_it_is_due_again():
+    store = QueueStore()
+    with_error = RecordingImporter(store, fail="refresh_summaries")
+    with __import__("pytest").raises(requests.ConnectionError):
+        with_error.import_league("shl")
+    assert store.states == {}
+
+
+def test_worker_queues_only_the_leagues_whose_refresh_is_due_and_looks_once_an_hour():
+    from importer import Worker, refresh_key
+    store = QueueStore({refresh_key("shl"): NOW - timedelta(hours=2), refresh_key("sdhl"): NOW - timedelta(hours=25)})
+    clock = [NOW]
+    w = Worker(RecordingImporter(store), "w1", now=lambda: clock[0])
+    w.schedule()
+    assert [j["league"] for j in store.jobs] == ["sdhl", "hockeyallsvenskan", "hockeyettan_norra", "hockeyettan_sodra", "ndhl_norra", "ndhl_sodra",
+                                                 "u19_norra", "u19_sodra"]  # SHL refreshed 2 hours ago: not due; the others never were
+    clock[0] = NOW + timedelta(minutes=30)
+    w.schedule()
+    assert len(store.jobs) == 8  # not looked at again within the hour
+
+
+def test_worker_runs_one_queued_league_and_marks_the_job_done_or_failed_without_stopping():
+    from importer import Worker
+    store = QueueStore()
+    store.enqueue("shl"); store.enqueue("sdhl")
+    w = Worker(RecordingImporter(store, fail=None), "w1")
+    assert w.work_once() and [j["state"] for j in store.jobs] == ["done", "queued"]
+    bad = Worker(RecordingImporter(store, fail="discover_seasons"), "w2")
+    assert bad.work_once() and store.jobs[1]["state"] == "failed" and "ConnectionError" in store.jobs[1]["error"]
+    assert not bad.work_once()  # nothing left
+
+
+def test_two_workers_on_one_queue_never_take_the_same_league():
+    from importer import Worker
+    store = QueueStore()
+    for league in ("shl", "sdhl", "ndhl_norra"):
+        store.enqueue(league)
+    w1, w2 = Worker(RecordingImporter(store), "w1"), Worker(RecordingImporter(store), "w2")
+    w1.work_once(); w2.work_once()
+    assert [j["worker"] for j in store.jobs[:2]] == ["w1", "w2"] and store.jobs[2]["state"] == "queued"
+    assert sorted(j["league"] for j in store.jobs[:2]) == ["sdhl", "shl"]
+

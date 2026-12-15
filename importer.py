@@ -3,10 +3,13 @@ the regular season and playoffs, SM champions), then refreshes the seasons in pr
 shl.se/sdhl.se (league_site.py) are the primary source; stats.swehockey.se (swehockey.py) only fills seasons, stages and fields they lack.
 The web container only reads the database. Run as `python importer.py`."""
 import colorsys
+import os
 import pathlib
 import re
+import socket
+import sys
 import time
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Iterator
@@ -39,12 +42,19 @@ def brand_colour(svg: str) -> str:
     return c.most_common(1)[0][0] if c else GREY
 
 
-REFRESH_EVERY = timedelta(hours=24)  # the daily refresh of the seasons in progress
-LAST_REFRESH = "last_refresh"
+ALL_LEAGUES = (*LEAGUES, *SWE_LEAGUES)
+REFRESH_EVERY = timedelta(hours=24)  # a league is refreshed once a day (and at first, when it has never been)
+SCHEDULE_EVERY = timedelta(hours=1)  # how often an instance looks for the refreshes that are due
+POLL_SECONDS = 30                    # how often an idle instance looks at the queue
+
+
+def refresh_key(league: str) -> str:
+    """import_state key of a league's last finished refresh."""
+    return f"refresh:{league}"
 
 
 def refresh_due(last: datetime | None, now: datetime) -> bool:
-    """True if the daily refresh has never run or its last run is a day old or more."""
+    """True if the league's refresh has never run or its last run is a day old or more."""
     return last is None or now - last >= REFRESH_EVERY
 
 
@@ -128,9 +138,9 @@ class Importer:
             return None
         return name
 
-    def fetch_logos(self) -> None:
-        """Download logos not yet stored. Teams keep their grey default colour if the logo isn't an SVG."""
-        for t in self.store.logos_missing():
+    def fetch_logos(self, league: str) -> None:
+        """Download a league's logos not yet stored. Teams keep their grey default colour if the logo isn't an SVG."""
+        for t in self.store.logos_missing(league):
             r = self.http.get(t["logo_url"], timeout=30, headers=HEADERS)
             if not r.ok:
                 continue
@@ -138,11 +148,11 @@ class Importer:
             self.store.save_logo(t["team_id"], r.content, MIME.get(ext, "image/png"), brand_colour(r.text) if ext == ".svg" else GREY)
             time.sleep(self.pause * 0.4)
 
-    def import_club_logos(self) -> None:
+    def import_club_logos(self, league: str) -> None:
         """Logo urls for the Swehockey-only leagues' clubs, by name from the district pages (fetch_logos downloads them). Only fetched
         while a club lacks one. ponytail: the district page's name must sit inside the table's name ('Piteå' in 'Piteå HC'); a club
         whose names differ keeps the grey circle, and a short district name can match the wrong club (hand-fix with UPDATE team SET logo_url=…)."""
-        missing = self.store.swe_teams_without_logo()
+        missing = self.store.swe_teams_without_logo(league)
         if not missing:
             return
         try:
@@ -211,7 +221,7 @@ class Importer:
             newest = max(set(known) | set(found), default=None)
             for name, ids in found.items():
                 self.store.save_swe_season(league, name, known[name]["state"] if name in known else "active" if name == newest else "closed",
-                                           ids["regular"], ids["playoff"])
+                                           ids["regular"], ids["playoff"], ids["series"])
                 print("new season" if name not in known else "season", league, name, flush=True)
         except (requests.RequestException, IndexError, ValueError) as e:
             print(f"{league} Swehockey season discovery failed, keeping stored seasons:", repr(e), flush=True)
@@ -264,18 +274,18 @@ class Importer:
         print(league, season, stage, "Swehockey:", len(skaters) if gaps.needs_skaters else 0, "skaters,", len(goalies), "goalies", flush=True)
         return True
 
-    def refresh_summaries(self) -> None:
+    def refresh_summaries(self, league: str) -> None:
         """Fetch skater and goalie stats (regular season and playoffs) of each stage: a closed stage once (then it is marked loaded
         and never fetched again), an active season on every run. Then fill what the site lacks from Swehockey. A season the API
         cannot serve (SDHL 2014/15 returns HTTP 500) is logged and retried next time, not allowed to stop the others. Newest seasons
         first, so Swehockey team names learned there also name the clubs of older seasons."""
-        codes: dict[str, TeamCodes] = defaultdict(TeamCodes)
-        for s in self.store.seasons():
-            league, name = s["league"], s["name"]
+        codes = TeamCodes()
+        for s in self.store.seasons(league):
+            name = s["name"]
             for stage, ssgt, state, series in stages(s):
                 if state == "closed" and self.store.is_loaded(league, name, stage, "stats"):
                     continue
-                complete = self.fill_from_swehockey(league, name, stage, series, codes[league]) if not ssgt else True
+                complete = self.fill_from_swehockey(league, name, stage, series, codes) if not ssgt else True
                 for kind in (Skater, Goalie) if ssgt else ():
                     try:
                         print(league, name, stage, kind.TABLE, self.save_stats(kind, league, name, ssgt, state, stage), "rows", flush=True)
@@ -285,13 +295,13 @@ class Importer:
                               e.response.status_code if getattr(e, "response", None) is not None else e, flush=True)
                     time.sleep(self.pause)
                 if ssgt:
-                    complete = self.fill_from_swehockey(league, name, stage, series, codes[league]) and complete
+                    complete = self.fill_from_swehockey(league, name, stage, series, codes) and complete
                 if state == "closed" and complete:
                     self.store.mark_loaded(league, name, stage, "stats")
 
-    def update_champions(self) -> None:
+    def update_champions(self, league: str) -> None:
         """The SM champion of each closed final, looked up once (a final with no champion found is final too: 2019/20 had none)."""
-        for s in self.store.seasons_without_champion():
+        for s in self.store.seasons_without_champion(league):
             league, name = s["league"], s["name"]
             if league in SWE_LEAGUES or self.store.is_loaded(league, name, "playoffs", "champion"):
                 continue  # a Swehockey-only league has no SM final to find
@@ -308,11 +318,11 @@ class Importer:
             print(league, name, "champion", teams[tid], flush=True)
 
     # ---- games, profiles and game logs
-    def fill_team_uuids(self) -> None:
+    def fill_team_uuids(self, league: str) -> None:
         """Clubs stored before the uuid column existed get theirs from their seasons' standings (newest first, until none lacks one)."""
         tried: set[tuple[str, str]] = set()
         while True:
-            todo = [r for r in self.store.teams_missing_uuid() if (r["league"], r["season"]) not in tried]
+            todo = [r for r in self.store.teams_missing_uuid(league) if (r["league"], r["season"]) not in tried]
             if not todo:
                 return
             r = todo[0]
@@ -333,11 +343,11 @@ class Importer:
             return [replace(g, home_id=matcher.match(g.home_name), away_id=matcher.match(g.away_name)) for g in self.swe.schedule(series)]
         return []
 
-    def import_games(self) -> None:
+    def import_games(self, league: str) -> None:
         """Every game of each season and stage; closed ones already stored are final, the rest is replaced."""
         uuids = self.store.team_ids_by_uuid()
-        for s in self.store.seasons():
-            league, name = s["league"], s["name"]
+        for s in self.store.seasons(league):
+            name = s["name"]
             for stage, ssgt, state, series in stages(s):
                 if state == "closed" and self.store.is_loaded(league, name, stage, "games"):
                     continue
@@ -353,40 +363,38 @@ class Importer:
                     self.store.mark_loaded(league, name, stage, "games")
                 time.sleep(self.pause)
 
-    def fill_row_clubs(self) -> None:
+    def fill_row_clubs(self, league: str) -> None:
         """Give rows without a club uuid (Swehockey rows) their club key, so team pages list those players too: the uuid the site's
         rows give the same team code, otherwise the club of that season's standings whose id is the code or whose name it matches. A code that
         matches no club is left without one and logged."""
         keys = self.store.club_keys()
-        for league in (*LEAGUES, *SWE_LEAGUES):
-            codes = self.store.code_clubs(league)
-            for season, code in self.store.rows_without_club(league):
-                key = codes.get(code)
-                if not key:
-                    teams = self.store.league_teams(league, season)
-                    team_id = code if code in teams else TeamMatcher(teams).match(code)  # old clubs: the code is the team id
-                    key = keys.get(team_id) if team_id else None
-                if key:
-                    self.store.set_row_club(league, season, code, key)
-                else:
-                    print(league, season, code, "no club found for its rows", flush=True)
+        codes = self.store.code_clubs(league)
+        for season, code in self.store.rows_without_club(league):
+            key = codes.get(code)
+            if not key:
+                teams = self.store.league_teams(league, season)
+                team_id = code if code in teams else TeamMatcher(teams).match(code)  # old clubs: the code is the team id
+                key = keys.get(team_id) if team_id else None
+            if key:
+                self.store.set_row_club(league, season, code, key)
+            else:
+                print(league, season, code, "no club found for its rows", flush=True)
 
-    def import_clubs(self) -> None:
+    def import_clubs(self, league: str) -> None:
         """Every club's page data, on each daily run (a club's details change: a new chairman, a new address). A failed club is
         kept as it was and tried again next time."""
-        for league in LEAGUES:
-            for uuid in self.store.club_uuids(league):
-                try:
-                    self.store.save_club(league, self.sites[league].club(uuid))
-                except requests.RequestException as e:
-                    print(league, uuid, "club page skipped:", repr(e), flush=True)
-                time.sleep(self.pause)
+        for uuid in self.store.club_uuids(league):
+            try:
+                self.store.save_club(league, self.sites[league].club(uuid))
+            except requests.RequestException as e:
+                print(league, uuid, "club page skipped:", repr(e), flush=True)
+            time.sleep(self.pause)
 
-    def import_team_stats(self) -> None:
+    def import_team_stats(self, league: str) -> None:
         """Every club's team totals per season (team pages): a closed season once, the season in progress on every daily run.
         A season whose tables fail is tried again next time."""
-        for s in self.store.seasons():
-            league, name, ssgt = s["league"], s["name"], s["ssgt"]
+        for s in self.store.seasons(league):
+            name, ssgt = s["name"], s["ssgt"]
             if not ssgt or (s["state"] == "closed" and self.store.team_stats_loaded(league, name)):
                 continue
             try:
@@ -398,27 +406,28 @@ class Importer:
             print(league, name, len(rows), "team totals", flush=True)
             time.sleep(self.pause)
 
-    def import_profiles(self) -> None:
+    def import_profiles(self, league: str) -> None:
         """Bio and portrait for every player with a uuid that has none stored yet. ponytail: a player the site has no page for
         is asked again on every run; add a 'checked' marker if that gets slow."""
-        for league, site in self.sites.items():
-            for uuid in self.store.missing_profile_ids(league):
-                try:
-                    profile = site.profile(uuid)
-                except requests.RequestException as e:
-                    print(league, uuid, "profile skipped:", repr(e), flush=True)
-                    continue
-                if profile:
-                    self.store.save_profile(league, profile)
-                time.sleep(self.pause)
+        if league in SWE_LEAGUES:
+            return  # Swehockey rows have no player uuid
+        for uuid in self.store.missing_profile_ids(league):
+            try:
+                profile = self.sites[league].profile(uuid)
+            except requests.RequestException as e:
+                print(league, uuid, "profile skipped:", repr(e), flush=True)
+                continue
+            if profile:
+                self.store.save_profile(league, profile)
+            time.sleep(self.pause)
 
-    def import_game_logs(self) -> None:
+    def import_game_logs(self, league: str) -> None:
         """Game-by-game lines per player and season (leagues whose site serves them): stored once for closed seasons, re-fetched
         while the season is active. ponytail: one request per player and season, so the first run takes hours."""
-        for s in self.store.seasons():
-            league, name, site = s["league"], s["name"], self.sites.get(s["league"])
-            if league in SWE_LEAGUES or not site.league.has_game_logs:
-                continue
+        if league in SWE_LEAGUES or not self.sites[league].league.has_game_logs:
+            return
+        for s in self.store.seasons(league):
+            name, site = s["name"], self.sites[league]
             for uuid in self.store.players_to_log(league, name, refetch=s["state"] == "active"):
                 try:
                     games = site.game_log(uuid, name)
@@ -429,75 +438,106 @@ class Importer:
                 time.sleep(self.pause)
 
     # ---- runs
-    def sync(self) -> None:
-        for league in LEAGUES:
-            self.discover_seasons(league)
-            self.discover_swehockey(league)
-        for league in SWE_LEAGUES:
-            self.import_swe_league(league)
-        for s in self.store.seasons():
-            league, name = s["league"], s["name"]
-            if league in SWE_LEAGUES or (self.store.has_standings(league, name) and s["state"] == "closed"):
-                continue  # a Swehockey-only league's tables are loaded by import_swe_league
+    def league_standings(self, league: str) -> None:
+        """Each season's table from the league site (Swehockey where the site has none): a closed season once, the season in progress
+        on every run. A failed fetch is logged and tried again on the next refresh."""
+        for s in self.store.seasons(league):
+            if s["state"] == "closed" and self.store.has_standings(league, s["name"]):
+                continue
             try:
                 rows = self.sites[league].standings(s["ssgt"]) if s["ssgt"] else []
                 if not rows and s["swe_regular"] and s["state"] == "closed":  # the site has no table (SDHL 2011/12-2015/16)
-                    rows = self.swehockey_standings(league, name, s["swe_regular"])
+                    rows = self.swehockey_standings(league, s["name"], s["swe_regular"])
             except requests.RequestException as e:
-                print(league, name, "standings skipped:", repr(e), flush=True)
+                print(league, s["name"], "standings skipped:", repr(e), flush=True)
                 continue
-            self.store.save_standings(league, name, rows)
-            print(league, name, len(rows), "teams", flush=True)
+            self.store.save_standings(league, s["name"], rows)
+            print(league, s["name"], len(rows), "teams", flush=True)
             time.sleep(self.pause)  # be polite
-        self._finish()
 
-    def daily(self) -> None:
-        """Once a day, per league: pick up new seasons, refresh the season in progress (standings and player stats), new logos. The
-        Swehockey-only leagues have no site: their seasons and tables come from import_swe_league, their players from refresh_summaries."""
-        for league in LEAGUES:
+    def import_league(self, league: str) -> None:
+        """One league's whole refresh, the unit a queued job runs: its seasons and their tables, then the logos, stats, games, clubs,
+        profiles and logs of those seasons. Each step reads and writes only this league, so instances can run different leagues at once.
+        Marks the refresh done; if a step raises, the mark stays unset and the league is queued again later."""
+        if league in SWE_LEAGUES:
+            self.import_swe_league(league)
+        else:
             self.discover_seasons(league)
             self.discover_swehockey(league)
-            self.refresh_active(league)
-        for league in SWE_LEAGUES:
-            self.import_swe_league(league)
-        self._finish()
+            self.league_standings(league)
+        self.import_club_logos(league)
+        self.fetch_logos(league)
+        self.refresh_summaries(league)
+        self.update_champions(league)
+        self.fill_team_uuids(league)
+        self.fill_row_clubs(league)
+        self.import_games(league)
+        self.import_team_stats(league)
+        self.import_clubs(league)
+        self.import_profiles(league)
+        self.import_game_logs(league)
+        self.store.set_state(refresh_key(league))
 
-    def _finish(self) -> None:
-        self.import_club_logos()
-        self.fetch_logos()
-        self.refresh_summaries()
-        self.update_champions()
-        self.fill_team_uuids()
-        self.fill_row_clubs()
-        self.import_games()
-        self.import_team_stats()
-        self.import_clubs()
-        self.import_profiles()
-        self.import_game_logs()
-        self.store.set_state(LAST_REFRESH)
+
+class Worker:
+    """One importer instance. It queues the league refreshes that are due (never refreshed, or a day old), then takes queued leagues
+    one at a time. Any number of instances share the queue in Postgres (db.Store.enqueue / claim_job): a league is queued at most once
+    while open, and each job goes to one instance, so several leagues import in parallel."""
+
+    def __init__(self, importer: Importer, name: str, now=lambda: datetime.now(timezone.utc), poll: float = POLL_SECONDS) -> None:
+        self.importer, self.store, self.name, self.now, self.poll = importer, importer.store, name, now, poll
+        self.scheduled_at: datetime | None = None
+
+    def queue(self, leagues: list[str]) -> None:
+        """Queue the named leagues now (the `queue` command line); unknown names are refused."""
+        for league in leagues:
+            if league not in ALL_LEAGUES:
+                raise SystemExit(f"unknown league {league!r}; one of: {', '.join(ALL_LEAGUES)}")
+            self.store.enqueue(league)
+
+    def schedule(self) -> None:
+        """Queue every league whose refresh is due. Looked at once an hour; instances may all do it, the queue holds each league once."""
+        now = self.now()
+        if self.scheduled_at and now - self.scheduled_at < SCHEDULE_EVERY:
+            return
+        self.scheduled_at = now
+        for league in ALL_LEAGUES:
+            if refresh_due(self.store.get_state(refresh_key(league)), now):
+                self.store.enqueue(league)
+
+    def work_once(self) -> bool:
+        """Run one queued league. False if nothing was queued. A failed league is marked failed; the others are not affected."""
+        job = self.store.claim_job(self.name)
+        if job is None:
+            return False
+        league = job["league"]
+        print(self.name, "start", league, flush=True)
+        try:
+            self.importer.import_league(league)
+        except Exception as e:
+            self.store.finish_job(job["id"], repr(e))
+            print(self.name, "failed", league, repr(e), flush=True)
+        else:
+            self.store.finish_job(job["id"], None)
+            print(self.name, "done", league, flush=True)
+        return True
 
     def run(self) -> None:
-        """The full import runs only into an empty database; after that, a container restart (a rebuild) loads nothing it already
-        has, and the daily refresh runs when its last run is a day old (so at most once a day, also across restarts).
-        One failed run must not stop the container: it is logged and tried again later."""
+        """Forever: queue what is due, then run queued leagues; sleep when the queue is empty."""
         while True:
-            try:
-                if self.store.is_empty():
-                    self.sync()  # initial import: every season
-                break
-            except Exception as e:
-                print("initial import failed, retrying in 10 minutes:", repr(e), flush=True)
-                time.sleep(600)
-        while True:
-            last = self.store.get_state(LAST_REFRESH)
-            if refresh_due(last, datetime.now(timezone.utc)):
-                try:
-                    self.daily()
-                    print("daily refresh done", flush=True)
-                except Exception as e:
-                    print("daily refresh failed:", repr(e), flush=True)
-            time.sleep(3600)  # checked hourly: a restart does not move the daily refresh
+            self.schedule()
+            if not self.work_once():
+                time.sleep(self.poll)
+
+
+def instance_name() -> str:
+    return f"{socket.gethostname()}-{os.getpid()}"
 
 
 if __name__ == "__main__":
-    Importer.connect().run()
+    # `python importer.py` runs a worker (one per container; scale the service for more). `python importer.py queue shl sdhl` queues
+    # those leagues' refreshes for the workers to pick up.
+    if sys.argv[1:2] == ["queue"]:
+        Worker(Importer.connect(), instance_name()).queue(sys.argv[2:])
+    else:
+        Worker(Importer.connect(), instance_name()).run()

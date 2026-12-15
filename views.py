@@ -11,7 +11,7 @@ import pandas as pd
 
 from counts import GoalieBook, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title
 from urllib.parse import quote
-from models import LEAGUES, SWE_LEAGUES, GameRecord, GoalieGame, SkaterGame
+from models import LEAGUES, SERIES_KIND_LABEL, SWE_LEAGUES, GameRecord, GoalieGame, SkaterGame, series_kind
 
 FONT = '"Optimistic VF",Montserrat,Helvetica,Arial,"Noto Sans",sans-serif'
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
@@ -455,6 +455,36 @@ class SeasonView:
         if self.champion:
             return f"SM champions: {self.champion[1]}"
         return "No SM champion (no playoffs, or the final was not decided)"
+
+
+class SeriesTree:
+    """A Swehockey-only league's menu tree: each season (newest first) with the series of its menu, in menu order, each tagged with
+    what it is (models.series_kind), linked to its page on stats.swehockey.se, and marked where the app reads it as the regular season or
+    the playoffs. `rows` are Store.swe_series rows; `read` maps a series id to 'regular season' or 'playoffs' (see season.swe_regular/swe_playoff)."""
+    URL = "https://stats.swehockey.se/ScheduleAndResults/Overview/"
+
+    def __init__(self, rows: list[dict], read: dict[int, str]) -> None:
+        self.rows, self.read = rows, read
+
+    def seasons(self) -> dict[str, list[dict]]:
+        out: dict[str, list[dict]] = {}
+        for r in self.rows:
+            out.setdefault(r["season"], []).append(r)
+        return out
+
+    def html(self, theme: Theme, open_first: bool = True) -> str:
+        parts = []
+        for i, (season, series) in enumerate(self.seasons().items()):
+            items = "".join(
+                f'<li><a href="{self.URL}{r["series_id"]}" target="_blank" rel="noopener">{html.escape(r["name"])}</a> '
+                f'<span class="k">{SERIES_KIND_LABEL[series_kind(r["name"])]}</span>'
+                + (f' <span class="rd">read as {self.read[r["series_id"]]}</span>' if r["series_id"] in self.read else "") + "</li>" for r in series)
+            parts.append(f'<details{" open" if open_first and i == 0 else ""}><summary>{html.escape(season)} ({len(series)} series)</summary><ul>{items}</ul></details>')
+        if not parts:
+            return ""
+        return (f'<style>.st{{{theme.variables()}font-family:{FONT};color:var(--fg)}} .st a{{color:var(--accent);text-decoration:none}} .st a:hover{{text-decoration:underline}}'
+                f' .st summary{{cursor:pointer;font-weight:700;margin:.4rem 0}} .st li{{margin:.25rem 0}} .st .k{{color:var(--mute);font-size:.85em}}'
+                f' .st .rd{{font-size:.8em;font-weight:700;border:1px solid var(--hair);border-radius:100px;padding:1px 8px}}</style><div class="st">{"".join(parts)}</div>')
 
 
 def search_html(hits: list, theme: Theme) -> str:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortKey, sortRows } from "./StatTable";
+import { cellClass, sortKey, sortRows } from "./StatTable";
 import type { Cell } from "@/lib/types";
 
 const rows: Cell[][] = [
@@ -25,5 +25,13 @@ describe("StatTable sorting", () => {
 
   it("sorts a list of clubs by its text", () => {
     expect(sortKey([{ text: "SKE" }, { text: "HV71", href: "/shl/team/HV71" }])).toBe("SKE, HV71");
+  });
+});
+
+describe("StatTable alignment", () => {
+  it("right-aligns numbers, except in a left-aligned table (the standings), and keeps the name column sticky", () => {
+    expect(cellClass(2, 1, true)).toBe("n");
+    expect(cellClass(2, 1, true, true)).toBeUndefined();
+    expect(cellClass(1, 1, false, true)).toBe("stick");
   });
 });

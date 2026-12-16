@@ -24,9 +24,15 @@ export function sortRows(rows: Cell[][], col: number, desc: boolean): Cell[][] {
   });
 }
 
+// A club's logo before its name (a dot in its colour when it has no logo, as in the race).
+function Name({ link }: { link: CellLink }) {
+  if (link.logo === undefined) return <>{link.text}</>;
+  return <span className="team">{link.logo ? <img src={link.logo} alt="" loading="lazy" /> : <i style={{ background: link.colour }} />}{link.text}</span>;
+}
+
 function Anchor({ link }: { link: CellLink }) {
-  if (!link.href) return <>{link.text}</>;
-  return link.href.startsWith("/") ? <Link href={link.href}>{link.text}</Link> : <a href={link.href}>{link.text}</a>;
+  if (!link.href) return <Name link={link} />;
+  return link.href.startsWith("/") ? <Link href={link.href}><Name link={link} /></Link> : <a href={link.href}><Name link={link} /></a>;
 }
 
 function Value({ cell, column }: { cell: Cell; column: string }) {
@@ -36,14 +42,18 @@ function Value({ cell, column }: { cell: Cell; column: string }) {
   return <>{cell === null ? "" : String(cell)}</>;
 }
 
-export function StatTable({ table }: { table: Table }) {
+// The classes of a cell: the name column sticks on a phone; numbers are right-aligned unless the table is `left` (the standings).
+export const cellClass = (i: number, stick: number, numeric: boolean, left = false) =>
+  [i === stick && "stick", numeric && !left && "n"].filter(Boolean).join(" ") || undefined;
+
+export function StatTable({ table, left = false }: { table: Table; left?: boolean }) {
   const [sort, setSort] = useState<{ col: number; desc: boolean } | null>(null);
   const rows = useMemo(() => (sort ? sortRows(table.rows, sort.col, sort.desc) : table.rows), [table.rows, sort]);
   const click = (col: number) => setSort((s) => ({ col, desc: s?.col === col ? !s.desc : true }));
   if (!table.rows.length) return null;
   // the name column (the first that links a player or team; old players have no link) stays in view while a phone scrolls sideways
   const stick = table.columns.findIndex((_, i) => table.rows.some((r) => isLink(r[i])));
-  const cls = (i: number, n?: boolean) => [i === stick && "stick", n && "n"].filter(Boolean).join(" ") || undefined;
+  const cls = (i: number, n = false) => cellClass(i, stick, n, left);
   return (
     <div className="table">
       <table>

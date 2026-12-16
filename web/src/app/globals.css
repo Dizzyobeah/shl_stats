@@ -71,6 +71,9 @@ header .pills { flex-wrap: nowrap; margin: 0; }
 .table th { position: sticky; top: 0; background: var(--surface); color: var(--mute); font-weight: 500; cursor: pointer; user-select: none; }
 .table th[aria-sort] { color: var(--fg); }
 .table td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.table .team { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+.table .team img { width: 24px; height: 24px; object-fit: contain; border-radius: 0; }
+.table .team i { width: 12px; height: 12px; border-radius: 50%; flex: none; margin: 0 6px; }
 .table td img { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; display: block; }
 .table tr:last-child td { border-bottom: 0; }
 /* On a phone the name column stays put while the numbers scroll under it. */

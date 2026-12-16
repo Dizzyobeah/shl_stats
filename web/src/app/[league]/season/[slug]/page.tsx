@@ -20,7 +20,7 @@ async function Season({ params }: PageProps<"/[league]/season/[slug]">) {
     <>
       <h1>Season {data.name}</h1>
       <p className="caption">{data.champion_line}</p>
-      <StatTable table={data.standings} />
+      <StatTable table={data.standings} left />
       {data.stages?.map((st) => (
         <section key={st.stage}>
           <h2>{st.label}</h2>

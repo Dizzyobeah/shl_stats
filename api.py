@@ -110,7 +110,7 @@ def standings(league: str, s: db.Store = Depends(store)) -> dict:
     season = s.active_season(league) or s.newest_season(league)
     rows = s.season_standings(league, season) if season else []
     sections = cup_sections(s.cup_rows(league, season)) + [{"title": t, "table": tab} for t, tab in
-                                                          SeasonView(league, season, rows, None).group_tables(LEAGUE_LABELS[league])] if rows else []
+                                                          SeasonView(league, season, rows, None, s.team_assets()).group_tables(LEAGUE_LABELS[league])] if rows else []
     return {"ready": bool(s.ready(league)), "season": season if rows else None, "source": STANDINGS_SOURCE[league], "sections": sections}
 
 
@@ -179,7 +179,7 @@ def season(league: str, name: str, s: db.Store = Depends(store)) -> dict:
     standings = s.season_standings(league, name)
     if not standings:
         missing("No standings for that season")
-    view = SeasonView(league, name, standings, s.season_champion(league, name) or None)
+    view = SeasonView(league, name, standings, s.season_champion(league, name) or None, s.team_assets())
     series = stages = None
     if league in SWE_LEAGUES:
         row = next((r for r in s.seasons(league) if r["name"] == name), None)

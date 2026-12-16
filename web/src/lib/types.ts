@@ -1,5 +1,5 @@
 // The shapes api.py returns (views.py builds them). A table cell is a value, a link, or several links (a player's clubs).
-export type Link = { text: string; href?: string };
+export type Link = { text: string; href?: string; logo?: string | null; colour?: string }; // logo/colour: the club mark before its name
 export type Cell = string | number | boolean | null | Link | Link[];
 export type Table = { columns: string[]; rows: Cell[][] };
 

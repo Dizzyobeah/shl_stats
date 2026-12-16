@@ -25,18 +25,18 @@ view = TeamView(league, team_id, uuid, store.team_seasons(league, uuid) if uuid 
 st.title(names[team_id])
 won = view.titles()
 st.caption(f"SM champions {len(won)}x" + (f": {', '.join(won)}" if won else ""))
-st.html(view.club_html(ui.theme()))
+ui.html(view.club_html(ui.theme()))
 picked = st.query_params.get("season")  # set by the team links in the leader tables: that season's players come first
 if picked in seasons:
     st.subheader(f"Players, {picked}")
-    st.html(view.roster_html(picked, ui.theme()))
+    ui.html(view.roster_html(picked, ui.theme()))
 st.subheader("Seasons")
 st.dataframe(view.stats_frame(), hide_index=True, width="stretch")
 active = store.active_season(league)
 if active and active in seasons:
     st.subheader(f"Current players, {active}")
-    st.html(view.roster_html(active, ui.theme()))
+    ui.html(view.roster_html(active, ui.theme()))
 st.subheader("Players per season")
 for season in view.roster_seasons():
     with st.expander(season, expanded=False):
-        st.html(view.roster_html(season, ui.theme()))
+        ui.html(view.roster_html(season, ui.theme()))

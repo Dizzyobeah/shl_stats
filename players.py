@@ -32,7 +32,7 @@ def render() -> None:
             st.subheader(f"{STAGE[stage]} career")
             st.dataframe(df, hide_index=True, width="stretch")
     st.subheader("Seasons")
-    st.html(view.seasons_html(ui.theme(), league, store.club_ids(league)))  # st.html, so the club links open in this window
+    ui.html(view.seasons_html(ui.theme(), league, store.club_ids(league)))  # st.html, so the club links open in this window
     if view.log_rows:
         season = st.selectbox("Game log", view.seasons_list())
         st.dataframe(view.game_log(season), hide_index=True, width="stretch", height=600)

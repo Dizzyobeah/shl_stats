@@ -37,6 +37,12 @@ def theme() -> Theme:
     return Theme.named(theme_name())
 
 
+def html(body: str, **kwargs) -> None:
+    """st.html, but nothing for an empty body: Streamlit raises "The body parameter is required" on "" (a club with no stored page, a season with no rows)."""
+    if body:
+        st.html(body, **kwargs)
+
+
 def ready(league_key: str) -> bool:
     return store().ready(league_key)
 

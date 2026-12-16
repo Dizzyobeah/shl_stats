@@ -4,7 +4,8 @@ export type Cell = string | number | boolean | null | Link | Link[];
 export type Table = { columns: string[]; rows: Cell[][] };
 
 export type Stage = { key: string; label: string };
-export type League = { key: string; label: string; series_menu: boolean; titles: string[]; stages: Stage[] };
+export type League = { key: string; label: string; series_menu: boolean;
+  parent: string | null; titles: string[]; stages: Stage[] };
 
 export type Race = {
   title: string;
@@ -41,6 +42,7 @@ export type Team = {
 export type SeriesSeason = { season: string; series: { name: string; url: string; kind: string; read: string | null }[] };
 export type SeasonStage = { stage: string; label: string; players: Table | null; goalies: Table | null };
 export type Season = { name: string; champion_line: string; standings: Table; series: SeriesSeason[] | null; stages: SeasonStage[] | null };
+export type Standings = { ready: boolean; season: string | null; source: string; standings: Table | null };
 export type Series = { title: string; tree: SeriesSeason[] };
 
 export type Games = {

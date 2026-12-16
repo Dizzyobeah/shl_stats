@@ -71,7 +71,7 @@ test("the theme choice holds across full page loads", async ({ page }) => {
 });
 
 test("the race draws bars and plays", async ({ page }) => {
-  await page.goto("/shl");
+  await page.goto("/shl/race");
   await expect(page.locator(".race svg rect").first()).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(page.locator(".race svg rect")).not.toHaveCount(0);

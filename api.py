@@ -14,7 +14,7 @@ from psycopg_pool import ConnectionPool
 import db
 from counts import GoalieBook, Race, SearchIndex, SkaterBook, Title
 from models import SWE_LEAGUES, Goalie, Skater
-from views import (LEAGUE_LABELS, NAMES, RACE_TITLE, STAGE, STAGE_LABELS, TITLE_CAPTION, LeaderSpec, PlayerView, SeasonView, SeriesTree, TeamGames,
+from views import (LEAGUE_LABELS, NAMES, RACE_TITLE, STAGE, STAGE_LABELS, STANDINGS_SOURCE, TITLE_CAPTION, LeaderSpec, PlayerView, SeasonView, SeriesTree, TeamGames,
                    TeamView, league_stages, table, title_rows)
 
 POOL: ConnectionPool | None = None
@@ -75,7 +75,7 @@ def title_kinds(league: str) -> list[str]:
 def menu() -> dict:
     """The menus: every league with its label, its stages, its title kinds and whether it has a series menu. Static (no database), so the
     frontend keeps a copy (web/src/generated/menu.json, `python api.py menu`) and its menus are prerendered."""
-    return {"leagues": [{"key": k, "label": label, "series_menu": k in SWE_LEAGUES, "titles": title_kinds(k),
+    return {"leagues": [{"key": k, "label": label, "series_menu": k in SWE_LEAGUES, "parent": SWE_LEAGUES[k].parent if k in SWE_LEAGUES else None, "titles": title_kinds(k),
                          "stages": [{"key": st, "label": STAGE_LABELS[st]} for st in league_stages(k)]} for k, label in LEAGUE_LABELS.items()]}
 
 
@@ -101,6 +101,16 @@ def search(q: str = "", s: db.Store = Depends(store)) -> dict:
 def race(league: str, s: db.Store = Depends(store)) -> dict:
     league = known(league)
     return {"title": RACE_TITLE[league], "ready": bool(s.ready(league))} | Race.from_rows(s.season_rows(league)).to_dict(s.team_assets())
+
+
+@app.get("/{league}/standings")
+def standings(league: str, s: db.Store = Depends(store)) -> dict:
+    """A league's landing page: the standings of its active season (else its newest) and the league page they stand for."""
+    league = known(league)
+    season = s.active_season(league) or s.newest_season(league)
+    rows = s.season_standings(league, season) if season else []
+    return {"ready": bool(s.ready(league)), "season": season if rows else None, "source": STANDINGS_SOURCE[league],
+            "standings": SeasonView(league, season, rows, None).standings() if rows else None}
 
 
 @app.get("/{league}/titles")

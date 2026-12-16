@@ -4,6 +4,7 @@
       "key": "shl",
       "label": "SHL",
       "series_menu": false,
+      "parent": null,
       "titles": [
         "champions",
         "winners"
@@ -23,6 +24,7 @@
       "key": "sdhl",
       "label": "SDHL",
       "series_menu": false,
+      "parent": null,
       "titles": [
         "champions",
         "winners"
@@ -42,6 +44,7 @@
       "key": "hockeyallsvenskan",
       "label": "HockeyAllsvenskan",
       "series_menu": true,
+      "parent": null,
       "titles": [
         "winners"
       ],
@@ -77,45 +80,10 @@
       ]
     },
     {
-      "key": "hockeyettan_norra",
-      "label": "Hockeyettan Norra",
-      "series_menu": true,
-      "titles": [
-        "winners"
-      ],
-      "stages": [
-        {
-          "key": "regular",
-          "label": "Regular season"
-        },
-        {
-          "key": "playoffs",
-          "label": "Playoffs"
-        }
-      ]
-    },
-    {
-      "key": "hockeyettan_sodra",
-      "label": "Hockeyettan Södra",
-      "series_menu": true,
-      "titles": [
-        "winners"
-      ],
-      "stages": [
-        {
-          "key": "regular",
-          "label": "Regular season"
-        },
-        {
-          "key": "playoffs",
-          "label": "Playoffs"
-        }
-      ]
-    },
-    {
       "key": "hockeyettan",
       "label": "Hockeyettan",
       "series_menu": true,
+      "parent": null,
       "titles": [
         "winners"
       ],
@@ -135,9 +103,86 @@
       ]
     },
     {
+      "key": "hockeyettan_norra",
+      "label": "Hockeyettan Norra",
+      "series_menu": true,
+      "parent": "hockeyettan",
+      "titles": [
+        "winners"
+      ],
+      "stages": [
+        {
+          "key": "regular",
+          "label": "Regular season"
+        },
+        {
+          "key": "playoffs",
+          "label": "Playoffs"
+        }
+      ]
+    },
+    {
+      "key": "hockeyettan_sodra",
+      "label": "Hockeyettan Södra",
+      "series_menu": true,
+      "parent": "hockeyettan",
+      "titles": [
+        "winners"
+      ],
+      "stages": [
+        {
+          "key": "regular",
+          "label": "Regular season"
+        },
+        {
+          "key": "playoffs",
+          "label": "Playoffs"
+        }
+      ]
+    },
+    {
+      "key": "hockeyettan_ostra",
+      "label": "Hockeyettan Östra",
+      "series_menu": true,
+      "parent": "hockeyettan",
+      "titles": [
+        "winners"
+      ],
+      "stages": [
+        {
+          "key": "regular",
+          "label": "Regular season"
+        },
+        {
+          "key": "playoffs",
+          "label": "Playoffs"
+        }
+      ]
+    },
+    {
+      "key": "hockeyettan_vastra",
+      "label": "Hockeyettan Västra",
+      "series_menu": true,
+      "parent": "hockeyettan",
+      "titles": [
+        "winners"
+      ],
+      "stages": [
+        {
+          "key": "regular",
+          "label": "Regular season"
+        },
+        {
+          "key": "playoffs",
+          "label": "Playoffs"
+        }
+      ]
+    },
+    {
       "key": "ndhl_norra",
       "label": "NDHL Norra",
       "series_menu": true,
+      "parent": null,
       "titles": [
         "winners"
       ],
@@ -156,6 +201,7 @@
       "key": "ndhl_sodra",
       "label": "NDHL Södra",
       "series_menu": true,
+      "parent": null,
       "titles": [
         "winners"
       ],
@@ -174,6 +220,7 @@
       "key": "u19_norra",
       "label": "U19 Dam Norra",
       "series_menu": true,
+      "parent": null,
       "titles": [
         "winners"
       ],
@@ -192,6 +239,7 @@
       "key": "u19_sodra",
       "label": "U19 Dam Södra",
       "series_menu": true,
+      "parent": null,
       "titles": [
         "winners"
       ],

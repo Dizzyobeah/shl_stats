@@ -184,8 +184,8 @@ def test_swehockey_only_leagues_pick_their_regular_season_series_by_name():
     menu = [("0", "-- select --"), ("/ScheduleAndResults/Overview/21041", "Hockeyettan"), ("/ScheduleAndResults/Overview/21043", "Hockeyettan Norra"),
             ("/ScheduleAndResults/Overview/21044", "Hockeyettan Södra"), ("/ScheduleAndResults/Overview/17355", "Hockeyettan Norra vår"),
             ("/ScheduleAndResults/Overview/12444", "ATG Hockeyettan Norra")]
-    assert pick("hockeyettan_norra", menu) == {"regular": 21043, "playoff": None}  # the first match; 'vår' (spring) and the parent are not it
-    assert pick("hockeyettan_sodra", menu)["regular"] == 21044
+    assert pick("hockeyettan", menu) == {"regular": 21043, "playoff": None}  # the first match; 'vår' (spring) and the parent are not it
+    assert pick("hockeyettan_norra", menu)["regular"] == 21043 and pick("hockeyettan_sodra", menu)["regular"] == 21044
     ha = [("/x/18266", "HockeyAllsvenskan"), ("/x/19979", "Slutspel HockeyAllsvenskan"), ("/x/19978", "Play Out HockeyAllsvenskan")]
     assert pick("hockeyallsvenskan", ha) == {"regular": 18266, "playoff": 19979}
     ndhl = [("/x/19820", "Dam HockeyAllsvenskan Norra"), ("/x/19821", "Dam HockeyAllsvenskan Södra"), ("/x/19822", "Dam HockeyAllsvenskan Slutspel")]
@@ -195,7 +195,7 @@ def test_swehockey_only_leagues_pick_their_regular_season_series_by_name():
 
 def test_every_league_has_a_label_and_a_title_for_the_pages():
     from models import SWE_LEAGUES
-    assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 8
+    assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 10
     assert all(k == lg.key and lg.title and lg.entry.startswith("/ScheduleAndResults/") for k, lg in SWE_LEAGUES.items())
 
 
@@ -234,7 +234,12 @@ def test_merged_hockeyettan_takes_norra_and_sodra_as_its_regular_season_and_slut
     assert merged.series(menu)["playoff"] == 21046
     assert merged.regular.match("Hockeyettan Norra") and series_kind("Hockeyettan Södra") == "regular"  # Södra: read as a second regular series
     assert "playout" in merged.extra_kinds and "regular" in merged.extra_kinds
-    assert merged.since == "2023/24" and SWE_LEAGUES["hockeyettan_norra"].until == "2022/23"
+    assert merged.since == "2014/15" and series_kind("ATG Hockeyettan Södra") == "regular"  # older seasons are read too, where both groups played
+    legacy = [lg for lg in SWE_LEAGUES.values() if lg.parent == "hockeyettan"]
+    assert [lg.label for lg in legacy] == ["Hockeyettan Norra", "Hockeyettan Södra", "Hockeyettan Östra", "Hockeyettan Västra"]
+    from models import extra_series
+    assert extra_series([(1, "Hockeyettan Norra"), (2, "Hockeyettan Södra"), (3, "Hockeyettan Östra")], merged.extra_kinds, {1}) == {"regular": [2]}  # not Östra
+    assert all(lg.since == "2014/15" and lg.regular.match(f"Hockeyettan {lg.label.split()[-1]}") for lg in legacy)
 
 
 def test_merged_hockeyettan_reads_the_2024_25_slutspel_series_as_its_playoffs():
@@ -265,4 +270,4 @@ def test_series_read_as_stages_of_their_own_are_grouped_by_kind_and_leave_out_th
     assert extra_series(menu, ha.extra_kinds, taken={1, 4}) == {"direktkval": [2], "direktkval_playoff": [3], "playout": [5],
                                                                 "qualification": [6, 7], "final": [8]}
     assert set(ha.extra_kinds) == {"final", "direktkval", "direktkval_playoff", "playout", "qualification"}
-    assert SWE_LEAGUES["hockeyettan_norra"].extra_kinds == ()  # Hockeyettan's qualifiers and playoffs stay unread (see the ponytail note)
+    assert SWE_LEAGUES["ndhl_norra"].extra_kinds == ()  # Hockeyettan's qualifiers and playoffs stay unread (see the ponytail note)

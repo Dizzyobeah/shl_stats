@@ -147,8 +147,8 @@ def test_careers_remember_each_club_with_the_latest_season_it_was_in():
 
 
 def test_search_hits_name_the_league_by_its_label_when_given():
-    index = SearchIndex([], [("hockeyettan_norra", "swe:Luleå HF", "Luleå HF")], [("shl", "2019/2020")], labels={"hockeyettan_norra": "Hockeyettan Norra"})
-    assert [h.label for h in index.find("lulea")] == ["Luleå HF (Hockeyettan Norra)"]
+    index = SearchIndex([], [("hockeyettan", "swe:Luleå HF", "Luleå HF")], [("shl", "2019/2020")], labels={"hockeyettan": "Hockeyettan"})
+    assert [h.label for h in index.find("lulea")] == ["Luleå HF (Hockeyettan)"]
     assert [h.label for h in index.find("2019")] == ["2019/2020 (SHL)"]  # without a label: the key in capitals, as before
 
 

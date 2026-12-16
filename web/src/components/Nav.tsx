@@ -8,7 +8,8 @@ import { LEAGUES, league as findLeague } from "@/lib/menu";
 import { ThemeToggle } from "./ThemeToggle";
 
 const SECTIONS = [
-  { path: "", label: "Home" },
+  { path: "", label: "Standings" },
+  { path: "race", label: "Seasons race" },
   { path: "titles", label: "League titles" },
   { path: "players", label: "Top players" },
   { path: "goalies", label: "Top goalies" },
@@ -35,6 +36,8 @@ function NavView({ path }: { path: string }) {
   const [, first = "", second = ""] = path.split("/");
   const current = findLeague(first) ?? LEAGUES[0];
   const section = findLeague(first) ? second : "";
+  const top = current.parent ?? current.key; // a legacy league is listed under its parent, which stays highlighted
+  const family = LEAGUES.filter((l) => l.key === top || l.parent === top); // the parent and its legacy leagues
   const sections = SECTIONS.filter((s) => s.path !== "series" || current.series_menu);
   const keep = (key: string) => {
     const target = findLeague(key)!;
@@ -46,13 +49,24 @@ function NavView({ path }: { path: string }) {
       <div className="row">
         <Link href="/" className="brand">Hockey stats</Link>
         <nav className="pills" aria-label="League">
-          {LEAGUES.map((l) => (
-            <Link key={l.key} href={keep(l.key)} className="pill" aria-current={l.key === current.key && first !== "search" ? "page" : undefined}>
+          {LEAGUES.filter((l) => !l.parent).map((l) => (
+            <Link key={l.key} href={keep(l.key)} className="pill" aria-current={l.key === top && first !== "search" ? "page" : undefined}>
               {l.label}
             </Link>
           ))}
         </nav>
       </div>
+      {family.length > 1 && (
+        <div className="row">
+          <nav className="pills" aria-label="Legacy groups">
+            {family.map((l) => (
+              <Link key={l.key} href={keep(l.key)} className="pill" aria-current={l.key === current.key && first !== "search" ? "page" : undefined}>
+                {l.parent ? l.label : `${l.label} (Norra + Södra)`}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      )}
       <div className="row">
         <nav className="pills" aria-label="Section">
           {sections.map((s) => (

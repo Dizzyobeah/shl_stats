@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellClass, sortKey, sortRows } from "./StatTable";
+import { cellClass, columnWidths, sortKey, sortRows } from "./StatTable";
 import type { Cell } from "@/lib/types";
 
 const rows: Cell[][] = [
@@ -33,5 +33,11 @@ describe("StatTable alignment", () => {
     expect(cellClass(2, 1, true)).toBe("n");
     expect(cellClass(2, 1, true, true)).toBeUndefined();
     expect(cellClass(1, 1, false, true)).toBe("stick");
+  });
+});
+
+describe("StatTable fixed columns", () => {
+  it("gives every column but the name column the same width, so two tables line up", () => {
+    expect(columnWidths(4, 1)).toEqual([72, null, 72, 72]);
   });
 });

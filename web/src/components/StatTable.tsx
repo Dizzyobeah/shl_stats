@@ -46,6 +46,11 @@ function Value({ cell, column }: { cell: Cell; column: string }) {
 export const cellClass = (i: number, stick: number, numeric: boolean, left = false) =>
   [i === stick && "stick", numeric && !left && "n"].filter(Boolean).join(" ") || undefined;
 
+// A `left` table (the standings) has fixed column widths, so the tables of one page (Norra, Södra) line up column for column: every column the
+// same width except the name column, which takes the rest (a phone scrolls sideways past the table's minimum width).
+export const NUM_WIDTH = 72, NAME_MIN = 220;
+export const columnWidths = (columns: number, stick: number): (number | null)[] => Array.from({ length: columns }, (_, i) => (i === stick ? null : NUM_WIDTH));
+
 export function StatTable({ table, left = false }: { table: Table; left?: boolean }) {
   const [sort, setSort] = useState<{ col: number; desc: boolean } | null>(null);
   const rows = useMemo(() => (sort ? sortRows(table.rows, sort.col, sort.desc) : table.rows), [table.rows, sort]);
@@ -55,8 +60,9 @@ export function StatTable({ table, left = false }: { table: Table; left?: boolea
   const stick = table.columns.findIndex((_, i) => table.rows.some((r) => isLink(r[i])));
   const cls = (i: number, n = false) => cellClass(i, stick, n, left);
   return (
-    <div className="table">
-      <table>
+    <div className={left ? "table fixed" : "table"}>
+      <table style={left ? { minWidth: NAME_MIN + NUM_WIDTH * (table.columns.length - 1) } : undefined}>
+        {left && <colgroup>{columnWidths(table.columns.length, stick).map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>}
         <thead>
           <tr>
             {table.columns.map((h, i) => (

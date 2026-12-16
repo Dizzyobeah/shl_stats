@@ -12,6 +12,11 @@ from models import LEAGUES, SERIES_KIND_LABEL, SWE_LEAGUES, GameRecord, GoalieGa
 
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
 LEAGUE_LABELS = {"shl": "SHL", "sdhl": "SDHL"} | {k: lg.label for k, lg in SWE_LEAGUES.items()}  # the league menu, in this order
+# The page each league's landing page stands for: its current standings, on the league's own site (Swehockey for the U19 groups).
+STANDINGS_SOURCE = {"shl": "https://www.shl.se/game-stats/standings/standings?count=25", "sdhl": "https://www.sdhl.se/game-stats/standings/standings?count=25",
+                    "hockeyallsvenskan": "https://hockeyallsvenskan.se/pages/stats", "hockeyettan": "https://www.hockeyettan.se/tabeller/", **{f"hockeyettan_{k}": "https://www.hockeyettan.se/tabeller/" for k in ("norra", "sodra", "ostra", "vastra")},
+                    "ndhl_norra": "https://ndhl.se/tabeller-resultat/", "ndhl_sodra": "https://ndhl.se/tabeller-resultat/",
+                    "u19_norra": "https://stats.swehockey.se/ScheduleAndResults/Overview/21000", "u19_sodra": "https://stats.swehockey.se/ScheduleAndResults/Overview/21001"}
 EXTRA_STAGES = ("final", "direktkval", "direktkval_playoff", "playout", "qualification")
 STAGE_LABELS = {"regular": "Regular season", "playoffs": "Playoffs"} | {k: SERIES_KIND_LABEL[k] for k in EXTRA_STAGES}  # the stage menu
 

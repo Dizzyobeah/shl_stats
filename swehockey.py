@@ -11,7 +11,7 @@ from typing import Callable
 
 import requests
 
-from models import REGIONS, DistrictClub, Game, GameRecord, Standing, SweLeague, pick_series
+from models import REGIONS, DistrictClub, Game, GameRecord, Standing, SweLeague, extra_series, pick_series
 from playoff import Playoff
 
 BASE = "https://stats.swehockey.se"
@@ -87,9 +87,9 @@ class Swehockey:
     def league_seasons(self, league: SweLeague, skip: set[str] = frozenset()) -> dict[str, dict]:
         """The same for a Swehockey-only league, keeping only the seasons that have a regular-season series by its name rule.
         ponytail: leagues that share a competition (the two groups) each read its season pages again."""
-        first, last = int(league.since[:4]), int(league.until[:4]) if league.until else 9999  # seasons by their first year, 'since' to 'until'
-        return {k: v for k, v in self._seasons(league.entry, league.series, skip).items()
-                if v["regular"] and first <= int(k[:4]) <= last}
+        first = int(league.since[:4])  # seasons by their first year
+        both = lambda v: "regular" not in league.extra_kinds or extra_series(v["series"], ("regular",), {v["regular"]})  # a merged league needs every group
+        return {k: v for k, v in self._seasons(league.entry, league.series, skip).items() if v["regular"] and both(v) and int(k[:4]) >= first}
 
     def _seasons(self, entry: str, pick, skip: set[str]) -> dict[str, dict]:
         out = {}

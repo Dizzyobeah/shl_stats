@@ -138,27 +138,24 @@ def test_league_seasons_reads_each_seasons_series_menu_and_keeps_seasons_with_a_
     assert "/ScheduleAndResults/Overview/20958" in s.fetched and s.fetched.count("/ScheduleAndResults/Overview/20958") == 1
 
 
-def test_league_seasons_stops_a_league_at_its_until_season():
+def test_a_two_group_league_reads_only_the_seasons_from_its_since_season_that_have_both_groups():
     from models import SWE_LEAGUES
 
     def menu(*options):
         return "<select>" + "".join(f'<option value="{v}">{t}</option>' for v, t in options) + "</select>"
 
+    o = lambda i: f"/ScheduleAndResults/Overview/{i}"
+    seasons = menu((o(21043), "2023-24"), (o(20000), "2022-23"), (o(18000), "2021-22"), (o(19000), "2013-14"))
+    both = lambda n, s: menu((o(n), "x")) + menu(("0", "-- select --"), (o(n), "Hockeyettan Norra"), (o(s), "Hockeyettan Södra"))
+
     class Pages(swehockey.Swehockey):
-        pages = {
-            "/ScheduleAndResults/Overview/21043": menu(("/ScheduleAndResults/Overview/21043", "2023-24"), ("/ScheduleAndResults/Overview/20000", "2022-23")) + menu(
-                ("0", "-- select --"), ("/ScheduleAndResults/Overview/21043", "Hockeyettan Norra")),
-            "/ScheduleAndResults/Overview/20000": menu(("/ScheduleAndResults/Overview/20000", "2022-23")) + menu(
-                ("0", "-- select --"), ("/ScheduleAndResults/Overview/20000", "Hockeyettan Norra")),
-        }
+        pages = {o(21043): seasons + both(21043, 21044)[len(menu((o(1), "x"))):], o(20000): menu((o(20000), "x")) + menu(("0", "-- select --"), (o(20000), "Hockeyettan Norra")),
+                 o(18000): both(18000, 18001), o(19000): both(19000, 19001)}
 
         def get(self, path):
             return self.pages[path]
 
-    found = Pages(delay=0).league_seasons(SWE_LEAGUES["hockeyettan_norra"])
-    assert list(found) == ["2022/2023"]  # the 2023/24 season belongs to the merged Hockeyettan league
-    merged = Pages(delay=0).league_seasons(SWE_LEAGUES["hockeyettan"])
-    assert list(merged) == ["2023/2024"]  # the merged league starts at its since season: older seasons are not read
+    assert list(Pages(delay=0).league_seasons(SWE_LEAGUES["hockeyettan"])) == ["2023/2024", "2021/2022"]  # 2022/23 has no Södra, 2013/14 is before since
 
 
 DISTRICT = """<div class="row"><div class="col-4"><a href="/District/Blekinge/KarlskronaHK/ScheduleAndResults/Schedule/21041">

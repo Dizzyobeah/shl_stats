@@ -52,6 +52,9 @@ def test_meta_lists_every_league_with_its_menu_label_and_stages(client):
     assert shl["stages"] == [{"key": "regular", "label": "Regular season"}, {"key": "playoffs", "label": "Playoffs"}]
     ha = next(lg for lg in leagues if lg["key"] == "hockeyallsvenskan")
     assert ha["series_menu"] and [s["key"] for s in ha["stages"]][-1] == "qualification" and ha["titles"] == ["winners"]
+    parents = {lg["key"]: lg["parent"] for lg in leagues}
+    assert parents["hockeyettan"] is None and [k for k, p in parents.items() if p == "hockeyettan"] == [
+        "hockeyettan_norra", "hockeyettan_sodra", "hockeyettan_ostra", "hockeyettan_vastra"]  # the legacy groups sit under Hockeyettan
 
 
 def test_the_frontends_menu_file_is_the_menu_the_api_serves():
@@ -71,6 +74,19 @@ def test_race_is_the_chart_data_with_logo_routes(client):
     race = http.get("/shl/race").json()
     assert race["title"] == "Elitserien/SHL, 1975/76 → now" and race["ready"] and race["seasons"] == ["2024/2025", "2025/2026"]
     assert race["teams"]["A"] == {"name": "Alpha", "counts": [1, 2], "colour": "#123", "logo": "/logo/A"} and race["teams"]["B"]["counts"] == [0, 1]
+
+
+def test_a_leagues_landing_page_is_the_newest_seasons_standings_with_their_source(client):
+    http, store = client(ready=True, active_season="2025/2026", season_standings=[STANDING])
+    out = http.get("/shl/standings").json()
+    assert out["season"] == "2025/2026" and out["ready"] and out["standings"]["rows"][0][1] == {"text": "Skellefteå", "href": "/shl/team/SAIK"}
+    assert out["source"] == "https://www.shl.se/game-stats/standings/standings?count=25" and ("season_standings", ("shl", "2025/2026")) in store.calls
+    http, _ = client(ready=True, active_season=None, newest_season="2024/2025", season_standings=[STANDING])  # no active season: the newest
+    assert http.get("/hockeyettan/standings").json()["season"] == "2024/2025"
+    http, _ = client(ready=False, active_season=None, newest_season=None)
+    assert http.get("/shl/standings").json() == {"ready": False, "season": None, "standings": None, "source": "https://www.shl.se/game-stats/standings/standings?count=25"}
+    sources = {k: api.STANDINGS_SOURCE[k] for k in api.LEAGUE_LABELS}  # every league has one
+    assert sources["u19_sodra"].endswith("/Overview/21001") and sources["ndhl_norra"] == "https://ndhl.se/tabeller-resultat/"
 
 
 def test_logo_serves_the_stored_bytes_with_their_type_or_404(client):

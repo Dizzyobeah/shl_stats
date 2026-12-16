@@ -37,7 +37,7 @@ test.describe("on a phone", () => {
 for (const [w, h] of [[360, 740], [740, 360], [1920, 1080], [2560, 1440]]) {
   test(`the race fills a ${w}x${h} screen without scrolling`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
-    await page.goto("/shl");
+    await page.goto("/shl/race");
     const box = page.locator(".race-box");
     await expect(page.locator(".race-box svg rect").first()).toBeVisible();
     const r = (await box.boundingBox())!;

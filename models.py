@@ -110,7 +110,7 @@ SERIES_KINDS = (
     ("final", re.compile(r"(HockeyAllsvenska finalen|Final\b.*HockeyAllsvensk|Finalen)", re.I)),
     ("direktkval_playoff", re.compile(r"(Play ?Off inför direktkval|Slutspel inför Direktkval)", re.I)),
     ("direktkval", re.compile(r".*direktkval", re.I)),
-    ("playoff", re.compile(r"(Slutspel HockeyAllsvenskan|(HA )?Slutspelsserien|PlayOff-serien|Playoff till Kvalserien|Slutspel Hockeyettan|Hockeyettan Slutspel (Norra|Södra))$", re.I)),
+    ("playoff", re.compile(r"(Slutspel HockeyAllsvenskan|(HA )?Slutspelsserien|PlayOff-serien|Playoff till Kvalserien|Slutspel Hockeyettan|Hockeyettan Slutspel (Norra|Södra|Finalen))$", re.I)),
     ("playout", re.compile(r"Play Out", re.I)),
     ("qualification", re.compile(r"(Kval till|Förkval till|Kvalserien)", re.I)),
     ("regular", re.compile(r"(HockeyAllsvenskan|Allsvenskan.*|SuperAllsvenskan|Hockeyettan (Norra|Södra))$", re.I)),
@@ -145,7 +145,7 @@ SWE_LEAGUES = {lg.key: lg for lg in (
     _swe("hockeyettan_sodra", "Hockeyettan Södra", "Hockeyettan Södra (men, tier 3)", "2014/15", 21044, r"(ATG )?Hockey ?ettan Södra$", until="2022/23"),
     # ponytail: from 2023/24 Norra and Södra are one league: Norra is the regular season here, Södra is read as a second regular series (extra_kinds)
     _swe("hockeyettan", "Hockeyettan", "Hockeyettan (men, tier 3; Norra and Södra as one, from 2023/24)", "2023/24", 21043, r"(ATG )?Hockey ?ettan Norra$",
-         r"Slutspel Hockeyettan$", extra_kinds=("playout", "regular")),
+         r"(Slutspel Hockeyettan|Hockeyettan Slutspel Norra)$", extra_kinds=("playout", "regular", "playoff")),
     _swe("ndhl_norra", "NDHL Norra", "NDHL Norra (women, tier 2; Dam HockeyAllsvenskan until 2026)", "2021/22", 20958, r"(NDHL|Dam HockeyAllsvenskan) Norra$"),
     _swe("ndhl_sodra", "NDHL Södra", "NDHL Södra (women, tier 2; Dam HockeyAllsvenskan until 2026)", "2021/22", 20959, r"(NDHL|Dam HockeyAllsvenskan) Södra$"),
     _swe("u19_norra", "U19 Dam Norra", "U19 Dam Nationell Norra (women, juniors)", "2026/27", 21000, r"U19 Dam Nationell Norra$"),
@@ -221,6 +221,7 @@ class Standing:
     pts: int | None = None
     logo: str | None = None
     team_uuid: str | None = None  # the id the games module uses for the club
+    group: str = ""  # 'Norra'/'Södra' where a merged league's regular season has several series; '' otherwise
 
     @classmethod
     def from_api(cls, league: League, x: dict) -> Standing:

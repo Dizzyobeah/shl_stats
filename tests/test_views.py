@@ -254,3 +254,12 @@ def test_series_tree_lists_each_seasons_menu_with_kinds_links_and_what_is_read()
 def test_a_series_read_as_a_stage_has_its_own_leader_title_and_caption():
     assert LeaderSpec("players", False).title("hockeyallsvenskan", "final") == "Top players, all time (by TP): HockeyAllsvenskan, final"
     assert "Play out career totals" in LeaderSpec("players", False).caption("hockeyallsvenskan", "playout", None)
+
+
+def test_a_season_page_with_groups_ranks_each_group_and_names_it():
+    rows = [{"rank": 1, "team_id": "a", "team_name": "A", "grp": "Södra", "gp": 1, "w": 1, "otw": 0, "l": 0, "otl": 0, "gf": 2, "ga": 1, "pts": 3},
+            {"rank": 1, "team_id": "b", "team_name": "B", "grp": "Norra", "gp": 1, "w": 1, "otw": 0, "l": 0, "otl": 0, "gf": 2, "ga": 1, "pts": 3}]
+    out = SeasonView("hockeyettan", "2025/2026", rows, None).standings()
+    assert out["columns"][1] == "Group" and [r[1] for r in out["rows"]] == ["Norra", "Södra"]  # groups in name order, each with its own ranks
+    plain = SeasonView("shl", "2025/2026", [{**rows[0], "grp": ""}], None).standings()
+    assert "Group" not in plain["columns"]

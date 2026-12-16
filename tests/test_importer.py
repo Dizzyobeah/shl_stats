@@ -598,6 +598,28 @@ def test_a_second_regular_series_joins_the_regular_season_stage():
         ("regular", None, "closed", [21043, 21044]), ("playoffs", None, "closed", []), ("playout", None, "closed", [22424])]
 
 
+def test_more_playoff_series_join_the_playoffs_stage():
+    s = swe_season("2024/2025", "closed", 16286, swe_playoff=17680)
+    assert list(stages(s, {"playoff": [17681, 17561]}))[1] == ("playoffs", None, "closed", [17680, 17681, 17561])
+
+
+class GroupStore(SweLeagueStore):
+    def swe_series(self, league, season=None):
+        return [{"season": "2025/2026", "series_id": 18270, "name": "Hockeyettan Norra"}, {"season": "2025/2026", "series_id": 18271, "name": "Hockeyettan Södra"}]
+
+    def save_standings(self, league, season, rows):
+        self.standings.append((league, season, [(r.team, r.group) for r in rows]))
+
+
+def test_a_merged_leagues_standings_come_from_every_regular_series_each_row_tagged_with_its_group():
+    store = GroupStore([swe_season("2025/2026", "closed", 18270, league="hockeyettan")])
+    importer(store, LeagueSeasonsSwe({})).import_swe_league("hockeyettan")
+    assert store.standings == [("hockeyettan", "2025/2026", [("Club 18270", "Norra"), ("Club 18271", "Södra")])]
+    store = SweLeagueStore([swe_season("2025/2026", "closed", 19820)])  # a league with one regular series has no groups
+    importer(store, LeagueSeasonsSwe({})).import_swe_league("ndhl_norra")
+    assert store.standings == [("ndhl_norra", "2025/2026", ["Club 19820"])]
+
+
 def test_a_swehockey_only_league_adds_its_seasons_with_the_newest_active_and_loads_their_standings():
     store = SweLeagueStore([])
     swe = LeagueSeasonsSwe({"2026/2027": {"regular": 20958, "playoff": None, "series": [(20958, "NDHL Norra")]}, "2025/2026": {"regular": 19820, "playoff": None, "series": []}})

@@ -237,6 +237,15 @@ def test_merged_hockeyettan_takes_norra_and_sodra_as_its_regular_season_and_slut
     assert merged.since == "2023/24" and SWE_LEAGUES["hockeyettan_norra"].until == "2022/23"
 
 
+def test_merged_hockeyettan_reads_the_2024_25_slutspel_series_as_its_playoffs():
+    from models import SWE_LEAGUES, series_kind
+    merged = SWE_LEAGUES["hockeyettan"]
+    menu = [(f"/ScheduleAndResults/Overview/{i}", n) for i, n in enumerate(
+        ["Hockeyettan Norra", "Hockeyettan Södra", "Hockeyettan Slutspel Norra", "Hockeyettan Slutspel Södra", "Hockeyettan Slutspel Finalen"], 100)]
+    assert merged.series(menu)["playoff"] == 102  # Slutspel Norra; Södra and the final are read as more playoff series (extra_kinds)
+    assert [series_kind(n) for _, n in menu[2:]] == ["playoff"] * 3 and "playoff" in merged.extra_kinds
+
+
 def test_series_kind_names_what_every_series_of_the_menu_is():
     from models import series_kind
     names = {"HockeyAllsvenskan": "regular", "Allsvenskan Norra": "regular", "Slutspel HockeyAllsvenskan": "playoff", "HA Slutspelsserien": "playoff",

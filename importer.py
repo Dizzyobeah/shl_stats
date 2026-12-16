@@ -94,7 +94,7 @@ def stages(season: dict, extra: dict[str, list[int]] | None = None) -> Iterator[
     series in `extra` (a Swehockey-only league's series read as stages of their own, see models.extra_series)."""
     extra = dict(extra or {})
     yield "regular", season["ssgt"], season["state"], _one(season["swe_regular"]) + extra.pop("regular", [])  # a merged league's second group
-    yield "playoffs", season["playoff_ssgt"], season["playoff_state"] or season["state"], _one(season["swe_playoff"])
+    yield "playoffs", season["playoff_ssgt"], season["playoff_state"] or season["state"], _one(season["swe_playoff"]) + extra.pop("playoff", [])
     for stage, ids in extra.items():
         yield stage, None, season["state"], ids
 
@@ -226,15 +226,22 @@ class Importer:
             if hit := known.match(name):
                 self.store.save_logo_url(team_id, logos[hit])
 
-    def swehockey_standings(self, league: str, season: str, series: int) -> list[Standing]:
+    def swehockey_standings(self, league: str, season: str, series: int, group: str = "") -> list[Standing]:
         """A season's table from Swehockey, with team ids matched to the league's known clubs; a club the league site never had
-        gets the id 'swe:<name>' (grey, no logo)."""
+        gets the id 'swe:<name>' (grey, no logo). `group` tags the rows (a merged league's Norra/Södra)."""
         known, used, out = TeamMatcher(self.store.league_teams(league)), set(), []
         for r in self.swe.standings(series):
             tid = known.without(used).match(r.team) or f"swe:{r.team}"
             used.add(tid)
-            out.append(replace(r, team_id=tid))
+            out.append(replace(r, team_id=tid, group=group))
         return out
+
+    def regular_standings(self, league: str, season: dict) -> list[Standing]:
+        """The tables of every regular series of a season (a merged league has one per group, each row tagged with its group: the
+        last word of the series name, 'Norra'); one series gives one table without groups."""
+        ids = _one(season["swe_regular"]) + self.extra_stages(league, season).get("regular", [])
+        names = {r["series_id"]: r["name"] for r in self.store.swe_series(league, season["name"])} if len(ids) > 1 else {}
+        return [row for sid in ids for row in self.swehockey_standings(league, season["name"], sid, names.get(sid, "").split(" ")[-1])]
 
     # ---- seasons
     def discover_seasons(self, league: str) -> None:
@@ -289,7 +296,7 @@ class Importer:
             if not s["swe_regular"] or (s["state"] == "closed" and self.store.has_standings(league, s["name"])):
                 continue
             try:
-                self.store.save_standings(league, s["name"], self.swehockey_standings(league, s["name"], s["swe_regular"]))
+                self.store.save_standings(league, s["name"], self.regular_standings(league, s))
             except requests.RequestException as e:
                 print(league, s["name"], "standings skipped:", repr(e), flush=True)
                 continue

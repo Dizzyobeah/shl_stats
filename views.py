@@ -19,7 +19,7 @@ STAGE_LABELS = {"regular": "Regular season", "playoffs": "Playoffs"} | {k: SERIE
 def league_stages(league: str) -> list[str]:
     """The stages a league has stats for: the regular season, the playoffs and the series a Swehockey-only league reads as stages."""
     extra = SWE_LEAGUES[league].extra_kinds if league in SWE_LEAGUES else ()
-    return ["regular", "playoffs"] + [k for k in extra if k != "regular"]
+    return ["regular", "playoffs"] + [k for k in extra if k not in ("regular", "playoff")]
 
 
 RACE_TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL (Riksserien until 2016), 2011/12 → now"} | {k: lg.heading for k, lg in SWE_LEAGUES.items()}
@@ -349,10 +349,12 @@ class SeasonView:
         self.league, self.season, self.standings_rows, self.champion = league, season, standings, champion
 
     def standings(self) -> dict:
-        rows = sorted(self.standings_rows, key=lambda r: r["rank"])
-        df = pd.DataFrame([{"Rank": r["rank"], "Team": r["team_name"], "GP": r["gp"], "W": r["w"], "OTW": r["otw"], "L": r["l"], "OTL": r["otl"],
-                            "GF": r["gf"], "GA": r["ga"], "Pts": r["pts"]} for r in rows],
-                          columns=["Rank", "Team", "GP", "W", "OTW", "L", "OTL", "GF", "GA", "Pts"])
+        """The table; a merged league's season (rows with a group) also shows the Group, each group ranked on its own."""
+        rows = sorted(self.standings_rows, key=lambda r: (r.get("grp", ""), r["rank"]))
+        grouped = any(r.get("grp") for r in rows)
+        columns = ["Rank", *(["Group"] if grouped else []), "Team", "GP", "W", "OTW", "L", "OTL", "GF", "GA", "Pts"]
+        df = pd.DataFrame([{"Rank": r["rank"], "Group": r.get("grp", ""), "Team": r["team_name"], "GP": r["gp"], "W": r["w"], "OTW": r["otw"],
+                            "L": r["l"], "OTL": r["otl"], "GF": r["gf"], "GA": r["ga"], "Pts": r["pts"]} for r in rows], columns=columns)
         return table(df, {"Team": [team_link(self.league, r["team_id"]) for r in rows]})
 
     def champion_line(self) -> str:

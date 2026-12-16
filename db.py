@@ -175,11 +175,11 @@ class Store:
                                      logo_url = COALESCE(EXCLUDED.logo_url, team.logo_url), team_uuid = COALESCE(EXCLUDED.team_uuid, team.team_uuid)""",
                                   (r.team_id, r.logo, r.team_uuid))
                 self.conn.execute(
-                    """INSERT INTO standing (league, season, team_id, team_name, rank, gp, w, otw, l, otl, gf, ga, pts)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    """INSERT INTO standing (league, season, team_id, team_name, rank, gp, w, otw, l, otl, gf, ga, pts, grp)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        ON CONFLICT (league, season, team_id) DO UPDATE SET team_name=EXCLUDED.team_name, rank=EXCLUDED.rank, gp=EXCLUDED.gp,
-                       w=EXCLUDED.w, otw=EXCLUDED.otw, l=EXCLUDED.l, otl=EXCLUDED.otl, gf=EXCLUDED.gf, ga=EXCLUDED.ga, pts=EXCLUDED.pts""",
-                    (league, season, r.team_id, r.team, r.rank, r.gp, r.w, r.otw, r.l, r.otl, r.gf, r.ga, r.pts))
+                       w=EXCLUDED.w, otw=EXCLUDED.otw, l=EXCLUDED.l, otl=EXCLUDED.otl, gf=EXCLUDED.gf, ga=EXCLUDED.ga, pts=EXCLUDED.pts, grp=EXCLUDED.grp""",
+                    (league, season, r.team_id, r.team, r.rank, r.gp, r.w, r.otw, r.l, r.otl, r.gf, r.ga, r.pts, r.group))
 
     def save_swe_table(self, league: str, season: str, series: int, rows: list[Standing]) -> None:
         """Replace one series' table (a Swehockey-only league's qualifier, see models.extra_series)."""
@@ -270,7 +270,7 @@ class Store:
 
     # ---- search and the season and club pages (web)
     def season_standings(self, league: str, season: str) -> list[dict]:
-        return self._q("SELECT * FROM standing WHERE league = %s AND season = %s ORDER BY rank", (league, season))
+        return self._q("SELECT * FROM standing WHERE league = %s AND season = %s ORDER BY grp, rank", (league, season))
 
     def season_champion(self, league: str, season: str) -> tuple[str, str] | None:
         row = self._one("SELECT champion_id, champion_name FROM season WHERE league = %s AND name = %s", (league, season))

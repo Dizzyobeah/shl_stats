@@ -41,7 +41,7 @@ def test_save_standings_upserts_team_and_standing():
     Store(conn).save_standings("shl", "2025/2026", [Standing("LHC", "3", 1, 52, 30, 2, 10, 4, 150, 100, 98, "http://logo", "uuid-3")])
     team, standing = conn.sql
     assert team[1] == ("3", "http://logo", "uuid-3") and "INSERT INTO team" in team[0] and "team_uuid" in team[0]
-    assert standing[1] == ("shl", "2025/2026", "3", "LHC", 1, 52, 30, 2, 10, 4, 150, 100, 98)
+    assert standing[1] == ("shl", "2025/2026", "3", "LHC", 1, 52, 30, 2, 10, 4, 150, 100, 98, "")  # no group
 
 
 def test_add_season_stores_all_ids():

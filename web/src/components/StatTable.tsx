@@ -70,7 +70,7 @@ export function StatTable({ table }: { table: Table }) {
   const minWidth = widths.reduce((a, b) => a + b, 0);
   return (
     <div className="table fixed">
-      <table style={{ minWidth }}>
+      <table style={{ width: minWidth }}>
         <colgroup>{widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
         <thead>
           <tr>

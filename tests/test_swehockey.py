@@ -157,6 +157,8 @@ def test_league_seasons_stops_a_league_at_its_until_season():
 
     found = Pages(delay=0).league_seasons(SWE_LEAGUES["hockeyettan_norra"])
     assert list(found) == ["2022/2023"]  # the 2023/24 season belongs to the merged Hockeyettan league
+    merged = Pages(delay=0).league_seasons(SWE_LEAGUES["hockeyettan"])
+    assert list(merged) == ["2023/2024"]  # the merged league starts at its since season: older seasons are not read
 
 
 DISTRICT = """<div class="row"><div class="col-4"><a href="/District/Blekinge/KarlskronaHK/ScheduleAndResults/Schedule/21041">

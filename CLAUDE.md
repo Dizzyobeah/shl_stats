@@ -66,7 +66,9 @@ The spec is `DESIGN.md` (token names only, no hex values). Meta-style (photograp
 
 ## PWA
 
-Installable from `web/src/app/manifest.ts` (served as `/manifest.webmanifest`, linked from every page) with the icons in `web/public/`. There is no service worker: browsers no longer require one to install, and the app has nothing useful offline.
+Installable from `web/src/app/manifest.ts` (served as `/manifest.webmanifest`, linked from every page; icons in `web/public/`, any and maskable, plus `app/apple-icon.png` for iOS). `public/sw.js` (registered by `components/Offline.tsx`) caches one thing, `public/offline.html`, shown when a page is opened with no connection; the app's data needs the server, so nothing else is cached. With `experimental.useOffline` a navigation that loses its connection waits and retries, and `Offline` shows a banner meanwhile. The viewport is `viewport-fit=cover` and `globals.css` keeps content out of the notch (`env(safe-area-inset-*)`).
+
+**Screen fit**: pages fill the width up to 1920px; the race page is one screen (the chart takes the height the header and controls leave, in `dvh`). On a phone the header's pill rows scroll sideways (the current one is scrolled into view, the theme button stays put), a table keeps its name column pinned while the numbers scroll, form fields are 16px (iOS zooms in below that) and touch targets are finger-sized (`pointer: coarse`). `e2e/mobile.spec.ts` checks all of this.
 
 ## Data gotchas
 

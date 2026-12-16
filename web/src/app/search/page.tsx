@@ -35,7 +35,7 @@ async function Results({ searchParams }: PageProps<"/search">) {
       {groups.map(([title, items]) => (
         <section key={title}>
           <h3>{title}</h3>
-          <ul>{items.map((h) => <li key={h.url}><Link href={h.url}>{h.label}</Link></li>)}</ul>
+          <ul className="hits">{items.map((h) => <li key={h.url}><Link href={h.url}>{h.label}</Link></li>)}</ul>
         </section>
       ))}
     </>

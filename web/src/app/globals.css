@@ -37,13 +37,19 @@ h2 { font-size: 24px; }
 h3 { font-size: 18px; font-weight: 700; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-main { max-width: 1400px; margin: 0 auto; padding: 0 16px 48px; }
+/* The page fills the screen up to 1920px; the notch and home bar of an installed app (viewport-fit=cover) are kept clear. */
+main { max-width: 1920px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .caption { color: var(--mute); font-size: 14px; margin: 0 0 1rem; }
 .notice { background: var(--surface); border-radius: 16px; padding: 12px 16px; margin: 1rem 0; }
 
 /* header: league pills, then the section pills of that league */
-header { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--hair); }
-header .row { max-width: 1400px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+/* Only the pill lists scroll sideways (fading out at the edge), so the brand and the theme button stay in view on a phone. */
+header { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--hair); padding-top: env(safe-area-inset-top); }
+@media (max-height: 500px) { header { position: static; } } /* a phone on its side needs the height for the content */
+header .row { max-width: 1920px; margin: 0 auto; padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); display: flex; gap: 8px; align-items: center; }
+header nav.pills { position: relative; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-right: 24px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+header nav.pills::-webkit-scrollbar { display: none; }
 header .row + .row { padding-top: 0; }
 header .brand { font-weight: 700; color: var(--fg); margin-right: 8px; white-space: nowrap; }
 header .spacer { flex: 1; }
@@ -54,11 +60,12 @@ header .pills { flex-wrap: nowrap; margin: 0; }
   display: inline-block; white-space: nowrap; border: 1px solid var(--hair); border-radius: 100px; padding: 6px 14px;
   font-size: 14px; font-weight: 700; color: var(--fg); background: var(--bg); cursor: pointer; font-family: inherit;
 }
+@media (pointer: coarse) { .pill { padding: 9px 16px; } } /* finger-sized */
 .pill:hover { text-decoration: none; border-color: var(--fg); }
 .pill[aria-current="page"], .pill.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 
 /* tables: sticky header, click a header to sort, numbers right-aligned, round portraits */
-.table { max-height: 70vh; overflow: auto; margin-bottom: 1rem; border-radius: 16px; border: 1px solid var(--hair); font-size: 14px; }
+.table { max-height: 70dvh; overflow: auto; margin-bottom: 1rem; border-radius: 16px; border: 1px solid var(--hair); font-size: 14px; }
 .table table { border-collapse: collapse; width: 100%; }
 .table th, .table td { padding: 6px 8px; border-bottom: 1px solid var(--hair); text-align: left; white-space: nowrap; }
 .table th { position: sticky; top: 0; background: var(--surface); color: var(--mute); font-weight: 500; cursor: pointer; user-select: none; }
@@ -66,6 +73,11 @@ header .pills { flex-wrap: nowrap; margin: 0; }
 .table td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .table td img { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; display: block; }
 .table tr:last-child td { border-bottom: 0; }
+/* On a phone the name column stays put while the numbers scroll under it. */
+@media (max-width: 640px) {
+  .table .stick { position: sticky; left: 0; z-index: 1; background: var(--bg); box-shadow: 1px 0 0 var(--hair); }
+  .table th.stick { z-index: 2; background: var(--surface); }
+}
 
 /* the titles bar list */
 .bars { display: flex; flex-direction: column; gap: 4px; }
@@ -90,11 +102,14 @@ summary { cursor: pointer; font-weight: 700; margin: 0.4rem 0; }
 
 .player-head { display: flex; gap: 24px; align-items: center; }
 .player-head img { width: 160px; height: 160px; object-fit: cover; border-radius: 16px; background: var(--surface); }
+@media (max-width: 640px) { .player-head { gap: 14px; } .player-head img { width: 96px; height: 96px; } }
+.hits li { padding: 6px 0; } /* finger-sized results */
 
 select, input[type="search"] {
   font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--hair); border-radius: 100px; padding: 8px 14px;
 }
 input[type="search"] { width: min(100%, 480px); }
+@media (pointer: coarse) { select, input[type="search"] { font-size: 16px; min-height: 44px; } } /* under 16px, iOS zooms in on focus */
 .skeleton { background: var(--surface); border-radius: 16px; height: 50vh; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.5; } }
 
@@ -102,11 +117,18 @@ input[type="search"] { width: min(100%, 480px); }
 .race-bar { display: flex; gap: 14px; align-items: center; padding: 8px 0; }
 .race-bar input[type="range"] { flex: 1; accent-color: var(--accent); }
 .race-bar .pill { width: 104px; }
-.race-box { height: calc(100vh - 260px); min-height: 320px; }
-.race-box svg { display: block; }
+.race-box { position: relative; flex: 1; min-height: 260px; }
+.race-box svg { display: block; position: absolute; inset: 0; }
+/* The race page is one screen: the chart takes whatever height the header, title and controls leave (dvh: without the browser's bars). */
+body:has(.race) { min-height: 100dvh; display: flex; flex-direction: column; }
+main:has(.race) { flex: 1; width: 100%; display: flex; flex-direction: column; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.race { flex: 1; display: flex; flex-direction: column; }
 .race .name { fill: var(--fg); font-size: var(--fs); text-anchor: end; dominant-baseline: central; }
 .race .val { fill: var(--fg); font-size: var(--fs); font-weight: 700; dominant-baseline: central; }
 .race .season { fill: var(--mute); font-weight: 500; text-anchor: end; opacity: 0.35; }
-@media (max-width: 640px) { .race-bar { flex-wrap: wrap; gap: 6px; } .race-bar input[type="range"] { min-width: 120px; } .race-box { height: calc(100vh - 300px); } }
+@media (max-width: 640px) { .race-bar { gap: 8px; } .race-bar .pill { width: auto; } .race-bar label span { display: none; } }
 .table th button { all: inherit; cursor: pointer; }
+.theme-text { margin-left: 4px; }
+@media (max-width: 640px) { .theme-text { display: none; } }
+.offline { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20; background: var(--ink); color: var(--on-ink); border-radius: 100px; padding: 8px 18px; font-size: 14px; font-weight: 700; }
 .table th button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

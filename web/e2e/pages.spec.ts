@@ -61,8 +61,11 @@ test("team games: picking a team is a new URL", async ({ page }) => {
 
 test("the theme choice holds across full page loads", async ({ page }) => {
   await page.goto("/shl");
-  await page.getByRole("button", { name: "Colour theme" }).click(); // system -> light
-  await page.getByRole("button", { name: "Colour theme" }).click(); // light -> dark
+  const button = page.getByRole("button", { name: "Colour theme" });
+  await expect(async () => { // system -> light -> dark; a click before hydration does nothing
+    await button.click();
+    await expect(button).toHaveAttribute("title", "Theme: Dark", { timeout: 300 });
+  }).toPass();
   await page.goto("/shl/titles");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });

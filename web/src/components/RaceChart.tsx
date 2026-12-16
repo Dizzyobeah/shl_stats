@@ -112,7 +112,7 @@ export function RaceChart({ data }: { data: Race }) {
         <button type="button" className="pill on" onClick={toggle}>{playing ? "⏸ Pause" : "▶ Play"}</button>
         <input type="range" min={0} max={S - 1} step="any" value={t} aria-label="Season"
                onChange={(e) => { ctl.current.t = +e.target.value; setT(+e.target.value); }} />
-        <label>Speed{" "}
+        <label><span>Speed </span>
           <select defaultValue="1" onChange={(e) => { ctl.current.speed = +e.target.value; }}>
             <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
           </select>

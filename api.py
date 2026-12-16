@@ -169,12 +169,25 @@ def season(league: str, name: str, s: db.Store = Depends(store)) -> dict:
     if not standings:
         missing("No standings for that season")
     view = SeasonView(league, name, standings, s.season_champion(league, name) or None)
-    series = None
+    series = stages = None
     if league in SWE_LEAGUES:
         row = next((r for r in s.seasons(league) if r["name"] == name), None)
         read = {row[col]: label for col, label in (("swe_regular", "regular season"), ("swe_playoff", "playoffs")) if row and row[col]}
         series = SeriesTree(s.swe_series(league, name), read).json() or None
-    return {"name": name, "champion_line": view.champion_line(), "standings": view.standings(), "series": series}
+        stages = season_stages(s, league, name)
+    return {"name": name, "champion_line": view.champion_line(), "standings": view.standings(), "series": series, "stages": stages}
+
+
+def season_stages(s: db.Store, league: str, season: str) -> list[dict]:
+    """One season's stages together (regular season, playoffs, play-out and the other series read as stages), each with its own top ten
+    players and goalies: a stage without stats has no section."""
+    out, photos, clubs = [], s.photos(league), s.club_ids(league)
+    for stage in league_stages(league):
+        skaters, goalies = s.player_rows(league, season, stage), s.goalie_rows(league, season, stage)
+        if skaters or goalies:
+            top = lambda kind, rows, book: LeaderSpec(kind, False).table(book(rows).careers()[:10], league, photos, clubs).json() if rows else None
+            out.append({"stage": stage, "label": STAGE_LABELS[stage], "players": top("players", skaters, SkaterBook), "goalies": top("goalies", goalies, GoalieBook)})
+    return out
 
 
 @app.get("/{league}/series")

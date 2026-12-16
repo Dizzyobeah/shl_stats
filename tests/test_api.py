@@ -159,6 +159,19 @@ def test_season_page_has_linked_standings_the_champion_and_for_swehockey_leagues
     assert http.get("/shl/season", params={"name": "1900/1901"}).status_code == 404
 
 
+def test_a_swehockey_season_page_shows_every_stage_with_stats_together_each_with_its_own_top_lists(client):
+    rows = lambda league, season, stage: [ROW] if stage in ("regular", "playout") else []
+    http, store = client(season_standings=[STANDING], season_champion=None, seasons=[], swe_series=[], player_rows=rows, goalie_rows=lambda *a: [],
+                         photos={}, club_ids={})
+    out = http.get("/hockeyallsvenskan/season", params={"name": "2025/2026"}).json()
+    assert [(st["stage"], st["label"]) for st in out["stages"]] == [("regular", "Regular season"), ("playout", "Play out")]  # no playoff stats: no section
+    assert out["stages"][0]["players"]["rows"][0][out["stages"][0]["players"]["columns"].index("Spelare")]["text"] == "Ann"
+    assert out["stages"][0]["goalies"] is None
+    assert ("player_rows", ("hockeyallsvenskan", "2025/2026", "playout")) in store.calls
+    http, _ = client(season_standings=[STANDING], season_champion=None)
+    assert http.get("/shl/season", params={"name": "2025/2026"}).json()["stages"] is None  # only the Swehockey-only leagues merge their stages on the season page
+
+
 def test_series_menu_only_for_swehockey_leagues(client):
     menu = [{"season": "2025/2026", "series_id": 1, "name": "HockeyAllsvenskan"}, {"season": "2025/2026", "series_id": 2, "name": "Slutspel HockeyAllsvenskan"}]
     http, _ = client(seasons=[{"name": "2025/2026", "swe_regular": 1, "swe_playoff": 2}], swe_series=menu)

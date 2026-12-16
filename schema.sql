@@ -30,9 +30,12 @@ CREATE TABLE IF NOT EXISTS standing (
   team_id   text NOT NULL REFERENCES team(team_id),
   team_name text NOT NULL,                -- name used that season
   rank bigint NOT NULL, gp bigint, w bigint, otw bigint, l bigint, otl bigint, gf bigint, ga bigint, pts bigint,
+  grp text NOT NULL DEFAULT '',          -- the group ('Norra') of a merged league's regular season, else ''
   PRIMARY KEY (league, season, team_id),
   FOREIGN KEY (league, season) REFERENCES season(league, name)
 );
+
+ALTER TABLE standing ADD COLUMN IF NOT EXISTS grp text NOT NULL DEFAULT '';  -- databases from before merged leagues
 
 -- Skater stats, one row per player per team per season and stage (regular season, playoffs, or a series read as a stage of its own, see models.extra_series). Old seasons have no player uuid.
 -- Rows come from the league site; Swehockey rows (no uuid) only where the site has none for that season and stage.

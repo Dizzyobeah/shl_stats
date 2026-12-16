@@ -39,6 +39,12 @@ def test_brand_colour_image_is_the_biggest_strong_colour_ignoring_white_black_an
     assert brand_colour_image(crest) == "#cc0000"
 
 
+def test_brand_colour_image_is_grey_for_a_png_with_a_corrupt_chunk():
+    # a corrupt PNG raises SyntaxError while its pixels load (not OSError/ValueError): one bad logo must not stop a league refresh
+    good = png(((204, 0, 0, 255), (10, 10, 70, 70)))
+    assert brand_colour_image(good[:33] + b"\x00\x00\x00\x00" + good[37:]) == "#7a869a"
+
+
 def test_brand_colour_image_is_grey_for_a_logo_with_no_colour_or_no_image():
     assert brand_colour_image(png(((255, 255, 255, 255), (0, 0, 80, 80)), ((20, 20, 20, 255), (10, 10, 40, 40)))) == "#7a869a"
     assert brand_colour_image(b"not an image") == "#7a869a"

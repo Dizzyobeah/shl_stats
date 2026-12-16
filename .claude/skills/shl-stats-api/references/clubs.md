@@ -102,3 +102,16 @@ Bolidens FFI; Bureå IF; Burträsk HC; Clemensnäs HC; IF Björklöven; Lejon; L
 ### Ångermanland (`/District/Angermanland`, 16 clubs)
 
 AIK-Hockey Härnösand; Anundsjö IF; Hotings IF; Husum HK; Härnö Ishockeyklubb; Höga Kusten HF; Järveds IF; KB65 HK; Kramfors-Alliansen; MoDo Hockey; Ramsele IK; Sollefteå; Svedjeholmens IF; Team Härnösand HC; Örnsköldsvik; ÖSK HK
+
+## Logo colours reference (`logo-colours.csv`)
+
+`logo-colours.csv` holds the bar colour ``importer.brand_colour_image`` reads from each logo of the three sources, 64px thumbnail,
+for HockeyAllsvenskan (its club map on hockeyallsvenskan.se/pages/stats: 600px WebP), Hockeyettan (`/tabeller/` logos: 120-1500px PNG) and
+the Swehockey district pages (355 clubs). Empty colour = no strong colour in the logo (the importer then uses the club's fallback colour).
+Map these into `team.colour` by hand (`UPDATE team SET colour=…`) or let the importer's `logo_colour` pick them up when the logo is stored.
+
+## Older logos from the Wayback Machine
+
+`ha-archive-logos.csv` (HockeyAllsvenskan, one row per club and capture year, 2006-2024, 2014-2015 from CloudFront at 18px) and
+`hockeyettan-archive-logos.csv` (Hockeyettan, captures from 2016-2019) list every archived logo with its pixel size and Wayback URL.
+Gaps are real: no club-logo captures for HockeyAllsvenskan 2010 and 2012-2013, nor Hockeyettan 2011-2015; the live pages show current logos only.

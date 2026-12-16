@@ -49,7 +49,7 @@ def brand_colour_image(data: bytes) -> str:
     pixels (a crest's background and outline). GREY if there is none or the bytes are no image."""
     try:
         img = Image.open(io.BytesIO(data)).convert("RGBA")
-    except (OSError, ValueError):
+    except (OSError, ValueError, SyntaxError):  # SyntaxError: a PNG with a corrupt chunk
         return GREY
     img.thumbnail((64, 64))
     c: Counter = Counter()

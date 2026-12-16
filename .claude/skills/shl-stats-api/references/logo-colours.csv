@@ -1,0 +1,411 @@
+league,club,short,logo_url,colour
+HockeyAllsvenskan,AIK,AIK,https://ha-media.hadigital.se/ha-league/AIK_logo_aeaee9d0d7/AIK_logo_aeaee9d0d7.webp,#ffdd00
+HockeyAllsvenskan,Västerås,VIK,https://ha-media.hadigital.se/ha-league/VIK_logo_dca4566eac/VIK_logo_dca4566eac.webp,#fdd200
+HockeyAllsvenskan,Almtuna,AIS,https://ha-media.hadigital.se/ha-league/AIS_logo_1630847fab/AIS_logo_1630847fab.webp,#e40520
+HockeyAllsvenskan,Kalmar,KHC,https://ha-media.hadigital.se/ha-league/KHC_logo_c216f7d7ef/KHC_logo_c216f7d7ef.webp,#c0080b
+HockeyAllsvenskan,Mora,MORA,https://ha-media.hadigital.se/ha-league/MIK_logo_c9f61b7bb4/MIK_logo_c9f61b7bb4.webp,#e42312
+HockeyAllsvenskan,IF Björklöven,IFB,https://ha-media.hadigital.se/ha-league/IFB_logo_1b93103c80/IFB_logo_1b93103c80.webp,#0b553f
+HockeyAllsvenskan,MoDo,MoDo,https://ha-media.hadigital.se/ha-league/MODO_logowebp_7958fa798d/MODO_logowebp_7958fa798d.webp,#d01e2d
+HockeyAllsvenskan,Östersund,ÖIK,https://ha-media.hadigital.se/ha-league/Oe_IK_Logotyp_07abdb2a3f/Oe_IK_Logotyp_07abdb2a3f.webp,#fed425
+HockeyAllsvenskan,Nybro Vikings,NVIF,https://ha-media.hadigital.se/ha-league/NYB_logo_9177238de1/NYB_logo_9177238de1.webp,#e73037
+HockeyAllsvenskan,IK Oskarshamn,IKO,https://ha-media.hadigital.se/ha-league/IKO_logo_0a5ec7f1c3/IKO_logo_0a5ec7f1c3.webp,#c10130
+HockeyAllsvenskan,Södertälje,SSK,https://ha-media.hadigital.se/ha-league/SSK_Logotyp_Krans_9e983a8dff/SSK_Logotyp_Krans_9e983a8dff.webp,#ffd246
+HockeyAllsvenskan,BIK Karlskoga,BIK,https://ha-media.hadigital.se/ha-league/BIK_logo_87df9b9f59/BIK_logo_87df9b9f59.webp,#002d74
+HockeyAllsvenskan,Vimmerby,VHC,https://ha-media.hadigital.se/ha-league/VHC_logo_b2656683bb/VHC_logo_b2656683bb.webp,#ffdf00
+HockeyAllsvenskan,Troja-Ljungby,TRO,https://ha-media.hadigital.se/ha-league/TRO_logo_634fb10847/TRO_logo_634fb10847.webp,#dc2f33
+HockeyAllsvenskan,Leksand,LIF,https://ha-media.hadigital.se/ha-league/Lekand_Logotyp_9c11e17e1f/Lekand_Logotyp_9c11e17e1f.webp,#00368f
+HockeyAllsvenskan,Visby Roma,VIS,https://ha-media.hadigital.se/ha-league/Visby_Logotyp_f3c19bb9ba/Visby_Logotyp_f3c19bb9ba.webp,#fdc311
+Hockeyettan,Asplöven,,https://www.hockeyettan.se/wp-content/uploads/2016/09/Aslploven-logotype.png,#7a1019
+Hockeyettan,Boden,,https://www.hockeyettan.se/wp-content/uploads/2022/05/BODENHOCKEY_logga.png,#b1202e
+Hockeyettan,Borlänge,,https://www.hockeyettan.se/wp-content/uploads/2016/07/Borlange-ny.png,#e30613
+Hockeyettan,Enköping,,https://www.hockeyettan.se/wp-content/uploads/2016/09/enk.png,#008752
+Hockeyettan,Hudiksvall,,https://www.hockeyettan.se/wp-content/uploads/2016/07/HUDIK-LOGGA-NY.png,#dd0333
+Hockeyettan,Järfälla HC,,https://www.hockeyettan.se/wp-content/uploads/2020/03/JARFALLA-logo.png,#ec174f
+Hockeyettan,Kalix,,https://www.hockeyettan.se/wp-content/uploads/2016/09/Symbol.png,#f7284f
+Hockeyettan,Kiruna IF,,https://www.hockeyettan.se/wp-content/uploads/2016/09/kir.png,#0ba14b
+Hockeyettan,Lindlöven,,https://www.hockeyettan.se/wp-content/uploads/2016/09/Lindloven_19_171x186.png,#004a9f
+Hockeyettan,Norrtälje IK,,https://www.hockeyettan.se/wp-content/uploads/2025/08/Norrtalje-IK-logga-kvadrat.png,#d30607
+Hockeyettan,Piteå,,https://www.hockeyettan.se/wp-content/uploads/2016/09/pit.png,#bf1e2e
+Hockeyettan,Sollentuna,,https://www.hockeyettan.se/wp-content/uploads/2016/07/sollentuna.png,#ab0f24
+Hockeyettan,Strömsbro,,https://www.hockeyettan.se/wp-content/uploads/2019/03/Strömsbro_20_SQ.png,#e9540d
+Hockeyettan,Sundsvall,,https://www.hockeyettan.se/wp-content/uploads/2016/09/Sundsvall-sq.png,#1c273b
+Hockeyettan,Surahammar,,https://www.hockeyettan.se/wp-content/uploads/2016/09/Surahammar_19_sq.png,#ce0c2d
+Hockeyettan,Vallentuna,,https://www.hockeyettan.se/wp-content/uploads/2016/09/ifv.png,#ed0005
+Hockeyettan,Väsby IK,,https://www.hockeyettan.se/wp-content/uploads/2016/09/VASBY-LOGGA.jpeg,#c36b71
+Hockeyettan,Wings,,https://www.hockeyettan.se/wp-content/uploads/2019/03/wings-logga.png,#001c51
+Hockeyettan,Örnsköldsvik,,https://www.hockeyettan.se/wp-content/uploads/2016/07/OHF_19_SQ.png,#002054
+Hockeyettan,Boro/Vetlanda,,https://www.hockeyettan.se/wp-content/uploads/2026/05/Boro_vetlanda.png,#010a8b
+Hockeyettan,Borås,,https://www.hockeyettan.se/wp-content/uploads/2019/03/boras-logga.png,#223055
+Hockeyettan,Dalen,,https://www.hockeyettan.se/wp-content/uploads/2016/09/dal.png,#ed1c24
+Hockeyettan,Grums,,https://www.hockeyettan.se/wp-content/uploads/2017/08/GRUMS-logo.png,#303591
+Hockeyettan,Grästorp,,https://www.hockeyettan.se/wp-content/uploads/2019/03/gik-logga.png,#ed1c25
+Hockeyettan,HC Vita Hästen,,https://www.hockeyettan.se/wp-content/uploads/2019/03/vitahasten.png,#d31119
+Hockeyettan,Hammers,,https://www.hockeyettan.se/wp-content/uploads/2016/09/Hammers-logga-2018-vit-text-o-blixtar-u-bakgrund.png,#c51829
+Hockeyettan,Hanviken,,https://www.hockeyettan.se/wp-content/uploads/2017/08/THH-LOGO_RGB_210520.png,#e4022c
+Hockeyettan,Huddinge,,https://www.hockeyettan.se/wp-content/uploads/2016/09/huddinge-logga.png,#00007e
+Hockeyettan,Karlskrona HK,,https://www.hockeyettan.se/wp-content/uploads/2020/08/khk-jubileumslogga-sm.png,#e84e0e
+Hockeyettan,Kungälvs IK,,https://www.hockeyettan.se/wp-content/uploads/2025/08/Kungalv-Logga-small.png,#bd0c11
+Hockeyettan,Mariestad,,https://www.hockeyettan.se/wp-content/uploads/2016/07/Mariestad-Bois-logo-2023.png,#f9c213
+Hockeyettan,Mjölby HC,,https://www.hockeyettan.se/wp-content/uploads/2020/03/MHC-logo-2023.png,#e20918
+Hockeyettan,Mörrum,,https://www.hockeyettan.se/wp-content/uploads/2018/03/Logo-Square-Morrum.png,#022e5f
+Hockeyettan,Nyköping,,https://www.hockeyettan.se/wp-content/uploads/2016/09/NSK_19_alt.png,#bf2d1e
+Hockeyettan,Tingsryds AIF,,https://www.hockeyettan.se/wp-content/uploads/2025/07/Tingsryds_AIF_logo.png,#194f3d
+Hockeyettan,Tranås,,https://www.hockeyettan.se/wp-content/uploads/2016/07/Logo-Tranas-2026.png,#fab518
+Hockeyettan,Troja/Ljungby,,https://www.hockeyettan.se/wp-content/uploads/2016/09/trj.png,#ed1c24
+Hockeyettan,Tyringe,,https://www.hockeyettan.se/wp-content/uploads/2016/09/tyr.png,#d0112b
+Hockeyettan,Västerviks IK,,https://www.hockeyettan.se/wp-content/uploads/2024/05/VIK-eps-ai.png,#ec1c24
+Swehockey districts,Mörrum,Blekinge,https://blob.api.swehockey.net/blob/29aaa58f-b746-4a86-8c10-729a68af57b6.png,#042e64
+Swehockey districts,Jämshög Saints Hockeyclub,Blekinge,https://blob.api.swehockey.net/blob/339afd61-3d9b-429c-a867-2eb5e869c787.png,#1e325f
+Swehockey districts,Carlshamns Crusaders HC,Blekinge,https://blob.api.swehockey.net/blob/ab845ec1-2311-46e8-9406-cd934e3d8c37.png,#e40000
+Swehockey districts,KRIF,Blekinge,https://blob.api.swehockey.net/blob/c48070f5-25fc-48e5-bde0-0b40a8b6bbb0.png,#b60428
+Swehockey districts,Karlskrona HK,Blekinge,https://blob.api.swehockey.net/blob/a8aedf24-a4d8-4ea4-bf4c-59538a01efcb.png,#e84e0e
+Swehockey districts,Ronneby IK,Blekinge,https://blob.api.swehockey.net/blob/00e228f5-db7b-4a4c-aa6d-18e9460d969f.png,#0097ac
+Swehockey districts,Sölvesborgs IK,Blekinge,https://blob.api.swehockey.net/blob/762cb243-3928-40f1-8e96-e1f5f7af3d1d.png,#f0f005
+Swehockey districts,Olofströms IK,Blekinge,https://blob.api.swehockey.net/blob/046c5585-1892-47fd-9d92-667778493a29.png,#071c8d
+Swehockey districts,Örlogsstaden HK Admirals,Blekinge,https://blob.api.swehockey.net/blob/592a2ecb-b992-4995-b18c-21b36c6409fb.png,#fdd204
+Swehockey districts,Uddevalla HC,Bohuslän-Dals,https://blob.api.swehockey.net/blob/665ce873-e9c4-4bed-9840-82f716ad5f20.png,#950817
+Swehockey districts,Stenungsund HF,Bohuslän-Dals,https://blob.api.swehockey.net/blob/df4a98cb-6a21-4720-86a9-5e9d75f0b8c3.png,#0000fe
+Swehockey districts,Munkedals BK,Bohuslän-Dals,https://blob.api.swehockey.net/blob/c64d94e5-817e-4ff2-8690-e7ecf0b696c8.png,#007a00
+Swehockey districts,Rönnängs IK,Bohuslän-Dals,https://blob.api.swehockey.net/blob/a289f395-95d9-4d08-8e43-30aa3ebd9507.png,#e83829
+Swehockey districts,Åmåls SK,Bohuslän-Dals,https://blob.api.swehockey.net/blob/fb2c11ea-d02f-4638-aa01-b8bf8c0a419a.png,#fffa00
+Swehockey districts,Lysekils HK Viking,Bohuslän-Dals,https://blob.api.swehockey.net/blob/259b7408-290a-499b-afa0-3e79722261e6.png,#064731
+Swehockey districts,Lions HC Strömstad,Bohuslän-Dals,https://blob.api.swehockey.net/blob/8c4f5548-5ee0-41c6-b437-1ce9b73fe90f.png,#1d294f
+Swehockey districts,Kållered SK,Göteborg,https://blob.api.swehockey.net/blob/b488231d-c516-4efb-b670-08a58c0e53b6.png,#145695
+Swehockey districts,Frölunda HC,Göteborg,https://blob.api.swehockey.net/blob/2299f129-9f47-4ae5-a9ad-b630a392a68d.png,#00573f
+Swehockey districts,Skärgårdens SK,Göteborg,https://blob.api.swehockey.net/blob/ec5ee7ee-c9da-4088-8210-08a4453dd40d.png,#013157
+Swehockey districts,Göteborg HC,Göteborg,https://blob.api.swehockey.net/blob/c0db010e-213d-4082-bbb6-e1cbf6d1e0b5.png,#d49f47
+Swehockey districts,Järnbrotts HK,Göteborg,https://blob.api.swehockey.net/blob/7f32652a-45dc-4958-8842-dd1b0dcdca0b.png,#7a869a
+Swehockey districts,Hisingens IK,Göteborg,https://blob.api.swehockey.net/blob/d553b6d0-d02c-4768-b0e0-24567231e73c.png,#df0000
+Swehockey districts,Bäcken HC,Göteborg,https://blob.api.swehockey.net/blob/84ac3fc4-d610-41ec-a15f-49a39eec8cef.png,#0079be
+Swehockey districts,Herrings HC,Göteborg,https://blob.api.swehockey.net/blob/ca39626a-e11f-4e95-91c5-46127e9824c6.png,#05444a
+Swehockey districts,Flyers HC,Göteborg,https://blob.api.swehockey.net/blob/a83482a9-5ddc-4e1b-80f3-a7796c5b4a81.png,#0070b9
+Swehockey districts,Lerums BK,Göteborg,https://blob.api.swehockey.net/blob/67738747-057c-47fd-aec6-149a5bb8ca3c.png,#ff1c1c
+Swehockey districts,Slottsskogen HC,Göteborg,https://blob.api.swehockey.net/blob/881ecd7f-7214-46a2-9d60-54a966aa02cc.png,#e31718
+Swehockey districts,Chalmers Blue Mcrangers,Göteborg,https://blob.api.swehockey.net/blob/56fd1b61-14ff-4d9c-8121-0a1e088c61a7.png,#2f418d
+Swehockey districts,Partille HK,Göteborg,https://blob.api.swehockey.net/blob/09517d00-12f8-4bef-a077-11668f6b7a1c.png,#b10015
+Swehockey districts,Hovås HC,Göteborg,https://blob.api.swehockey.net/blob/3ebd1dbe-7e97-4068-bf0f-60f86a1d7fa7.png,#d21033
+Swehockey districts,IK Raid,Göteborg,https://blob.api.swehockey.net/blob/695509c3-77e3-43d0-97a6-70d97817cf9f.png,#bf250e
+Swehockey districts,Kungälvs IK,Göteborg,https://blob.api.swehockey.net/blob/ebb90a51-cad0-4162-8d54-d50186d0ce30.png,#de3f43
+Swehockey districts,Kungsbacka HC,Göteborg,https://blob.api.swehockey.net/blob/79cbd051-c7c7-4662-bc45-3b72a3718259.png,#7192bf
+Swehockey districts,Göteborgs IK,Göteborg,https://blob.api.swehockey.net/blob/3150b6f3-4196-4339-a636-5476fe68bebc.png,#f7c40a
+Swehockey districts,Härryda HC,Göteborg,https://blob.api.swehockey.net/blob/11b1f6fd-779a-48b5-a9ba-d3ff698b5ac4.png,#fccb07
+Swehockey districts,Hanhals,Göteborg,https://blob.api.swehockey.net/blob/b40de51a-eb96-4852-aaf5-b7a6992b8894.png,#04325d
+Swehockey districts,Rambergets HC,Göteborg,https://blob.api.swehockey.net/blob/bdf868fd-aa7c-44b3-8bec-afd6468e9854.png,#7e6313
+Swehockey districts,IF Mölndal Hockey,Göteborg,https://blob.api.swehockey.net/blob/b35baf49-1468-46c6-8678-9e6316f0741a.png,#b10000
+Swehockey districts,Varberg,Göteborg,https://blob.api.swehockey.net/blob/48771432-fcbf-49b0-8791-13088ff054b3.png,#c49c57
+Swehockey districts,Bokasport Sportklubb,Göteborg,https://blob.api.swehockey.net/blob/beb242ed-739d-4f1f-bf99-a02ed03775b7.png,#7a869a
+Swehockey districts,Åby HC,Göteborg,https://blob.api.swehockey.net/blob/689b088c-cf61-42f8-9125-78dc6a7a6983.png,#09458e
+Swehockey districts,Falkenbergs HK,Göteborg,https://blob.api.swehockey.net/blob/7022281b-bd07-4766-b83c-c2f37bf1c7c6.png,#ffd600
+Swehockey districts,Åstorps IK,Skåne,https://blob.api.swehockey.net/blob/37b13c35-d597-449d-9e9a-d559d2a284b7.png,#7a869a
+Swehockey districts,Osby IK,Skåne,https://blob.api.swehockey.net/blob/6039fb2b-620e-472a-9640-4d0f2a562d58.png,#ffde00
+Swehockey districts,IF Malmö Redhawks,Skåne,https://blob.api.swehockey.net/blob/d10b413b-46ec-4263-a769-a8696d462a91.png,#ff0000
+Swehockey districts,Frosta Hockey,Skåne,https://blob.api.swehockey.net/blob/75703ea4-0167-4afe-899b-5d2cad52109f.png,#1d3751
+Swehockey districts,Rögle BK,Skåne,https://blob.api.swehockey.net/blob/a2bb69ae-e87a-4af8-b394-3fcf969e35ed.png,#00a950
+Swehockey districts,Kristianstad,Skåne,https://blob.api.swehockey.net/blob/a50d0c56-9e7e-4aea-9b9b-49162feddac8.png,#77ae40
+Swehockey districts,Tyringe,Skåne,https://blob.api.swehockey.net/blob/93fac100-89ce-465c-8d43-2c95413a7e01.png,#e51937
+Swehockey districts,Glimma HK,Skåne,https://blob.api.swehockey.net/blob/29543232-11de-45ef-a67d-46f18aab893a.png,#f6b118
+Swehockey districts,Starducks Idrottsförening,Skåne,https://blob.api.swehockey.net/blob/68d761f0-fc05-46da-aaf8-23aef26641cf.png,#ffd73a
+Swehockey districts,Helsingborg HC Ungdom,Skåne,https://blob.api.swehockey.net/blob/dbd73155-d22a-4ac9-abb9-04ea624a7c41.png,#192952
+Swehockey districts,Hammers,Skåne,https://blob.api.swehockey.net/blob/5cb73983-2efd-4678-9331-1c1240756c9b.png,#d11c2e
+Swehockey districts,BK Flagg,Skåne,https://blob.api.swehockey.net/blob/8e6f3123-d348-495d-83f0-6f22b88e3b8a.png,#ffdb00
+Swehockey districts,Lund Giants HC,Skåne,https://blob.api.swehockey.net/blob/d3b90f5e-7eda-44c0-96bc-178b99301424.png,#f12c33
+Swehockey districts,Limhamn HK,Skåne,https://blob.api.swehockey.net/blob/697fb923-c0bd-44df-abbf-0a99da1bc04f.png,#d0202a
+Swehockey districts,IF Lejonet,Skåne,https://blob.api.swehockey.net/blob/f35bde2e-d253-489a-bda5-57bba83ef3fe.png,#00923b
+Swehockey districts,Jonstorps IF IshF,Skåne,https://blob.api.swehockey.net/blob/e4f95812-e724-45a9-9780-5247672a80c9.png,#192b6a
+Swehockey districts,Trelleborgs IF,Skåne,https://blob.api.swehockey.net/blob/d82bfe5b-fc0c-4826-bdc1-f84ccfb5a109.png,#183c1c
+Swehockey districts,Wästra Allmänna FF,Skåne,https://blob.api.swehockey.net/blob/dff03639-c195-482a-8c66-7fff0fc34bae.png,#d2bc87
+Swehockey districts,Alvesta SK,Småland,https://blob.api.swehockey.net/blob/b16cb61c-644b-44ca-aae9-5248158633c4.png,#d0043c
+Swehockey districts,Lakers Lakejers IF,Småland,https://blob.api.swehockey.net/blob/30c36980-dafb-4b63-b6d1-fff54f91ff34.png,#ec742e
+Swehockey districts,Tingsryds AIF,Småland,https://blob.api.swehockey.net/blob/04649bd7-f656-4c26-833f-10309a5e70d6.png,#1b634d
+Swehockey districts,IK Oskarshamn,Småland,https://blob.api.swehockey.net/blob/12c38f8f-d350-41d6-be0a-37bfbd68f337.png,#ed1b2e
+Swehockey districts,Boro/Vetlanda HC,Småland,https://blob.api.swehockey.net/blob/64d5290b-b517-4484-9032-3a7854486e56.png,#19095a
+Swehockey districts,Rydaholms SK,Småland,https://blob.api.swehockey.net/blob/4c8cb7e5-4f23-462e-a6a6-a161a46ab558.png,#f03f2f
+Swehockey districts,Tranås,Småland,https://blob.api.swehockey.net/blob/4fbe0be3-bfd3-47fc-aca7-01578b0cb005.png,#7a869a
+Swehockey districts,HA74,Småland,https://blob.api.swehockey.net/blob/7c99cdc7-25e9-4614-bbce-261095a29c2d.png,#710a0d
+Swehockey districts,Nässjö HC,Småland,https://blob.api.swehockey.net/blob/55820225-fdfc-48bb-8574-7ca24c71f1d5.png,#00529f
+Swehockey districts,Lenhovda IF,Småland,https://blob.api.swehockey.net/blob/2b4acf3c-d534-4c62-b936-c49f42e74de3.png,#0268b3
+Swehockey districts,Värnamo GIK,Småland,https://blob.api.swehockey.net/blob/d2311903-53f4-44bb-a7c4-0275b87c2618.png,#e1001a
+Swehockey districts,Nybro Vikings,Småland,https://blob.api.swehockey.net/blob/e5d4f67f-9e99-4b56-9bae-eb81a892edcb.png,#ee3e41
+Swehockey districts,Hageskruvs Flyers HF,Småland,https://blob.api.swehockey.net/blob/8d066af5-20c3-4abf-bdec-27ba124753a8.png,#d70007
+Swehockey districts,Gislaveds SK,Småland,https://blob.api.swehockey.net/blob/050b20f5-4743-4361-863f-c419669955dd.png,#1e315c
+Swehockey districts,Skillingaryds IS,Småland,https://blob.api.swehockey.net/blob/9323645f-2b3b-46de-a93c-2148fd7e4903.png,#7a869a
+Swehockey districts,Troja/Ljungby,Småland,https://blob.api.swehockey.net/blob/3ac87923-876a-4591-817a-cab5efb6bdad.png,#e84e44
+Swehockey districts,Eksjö HC,Småland,https://blob.api.swehockey.net/blob/ce7250fe-1648-47fc-972a-10f726436b5b.png,#1833ad
+Swehockey districts,Virserums SGF,Småland,https://blob.api.swehockey.net/blob/2e2086a3-190e-4228-9816-cef47143d073.png,#007ac3
+Swehockey districts,HV 71,Småland,https://blob.api.swehockey.net/blob/01efd053-eedb-432e-b33c-83ba31935553.png,#ffd520
+Swehockey districts,Kalmar,Småland,https://blob.api.swehockey.net/blob/c2c2f6f9-5b43-4aa4-8fd3-7ffc6587ab17.png,#a20000
+Swehockey districts,Diö GoIF HK,Småland,https://blob.api.swehockey.net/blob/c4d6f76a-8176-438d-aad1-feb6393a6640.png,#1b3461
+Swehockey districts,Åseda IF,Småland,https://blob.api.swehockey.net/blob/b38250b8-d7ef-4687-b23a-cf1267acec39.png,#095afe
+Swehockey districts,Vimmerby,Småland,https://blob.api.swehockey.net/blob/ee2f4ef7-9209-42c9-8e94-e103c9bdec4f.png,#f8dc0b
+Swehockey districts,Västerviks IK,Småland,https://blob.api.swehockey.net/blob/d56a2de9-1d07-453c-a242-c5213906528e.png,#ec1c24
+Swehockey districts,Växjö Lakers HC,Småland,https://blob.api.swehockey.net/blob/8655bd79-6f39-4034-872c-18e20e7af557.png,#002f61
+Swehockey districts,Dalen,Småland,https://blob.api.swehockey.net/blob/b5837a45-c7fa-4615-be76-dbcd408d890f.png,#ff0000
+Swehockey districts,Trollhättans HC,Västergötland,https://blob.api.swehockey.net/blob/3fc1f388-2cf7-4bc5-a319-8b57677643d5.png,#003662
+Swehockey districts,Skara IK,Västergötland,https://blob.api.swehockey.net/blob/3dc4a90e-14c0-46b7-987b-def9d17d0250.png,#f04d24
+Swehockey districts,Fritsla HK,Västergötland,https://blob.api.swehockey.net/blob/7c540045-3153-4b27-b94f-564641f0a780.png,#b40e0d
+Swehockey districts,Mariestad,Västergötland,https://blob.api.swehockey.net/blob/faf4be25-268e-46e7-817b-f85e8279334c.png,#f6ba00
+Swehockey districts,Nittorps IK,Västergötland,https://blob.api.swehockey.net/blob/32ec8679-372d-403b-be9b-6a236455be1d.png,#dd503f
+Swehockey districts,Sörhaga/Alingsås HK,Västergötland,https://blob.api.swehockey.net/blob/e0382758-d76a-4deb-a97c-d169326a87c5.png,#ceb24b
+Swehockey districts,Skövde Hockey Club,Västergötland,https://blob.api.swehockey.net/blob/6eaecd55-8ece-4c6c-946b-22519c2a3a1a.png,#c90c0f
+Swehockey districts,Fotskäls HC,Västergötland,https://blob.api.swehockey.net/blob/d26af449-9bec-4df6-9b7b-9ac729903f40.png,#d5160c
+Swehockey districts,HC Lidköping Red Roosters,Västergötland,https://blob.api.swehockey.net/blob/44ffe640-11a4-4a32-b8ce-59b4f2821e98.png,#0000ff
+Swehockey districts,Grästorp,Västergötland,https://blob.api.swehockey.net/blob/653b4212-20b1-4c0b-8eb8-d815a0beca14.png,#ff0800
+Swehockey districts,Töreboda HF,Västergötland,https://blob.api.swehockey.net/blob/b480ba98-4317-4c72-90e9-10770927e930.png,#e9b646
+Swehockey districts,Ulricehamns IF,Västergötland,https://blob.api.swehockey.net/blob/b2524968-0a05-4c06-b47c-1e2f84e7eff5.png,#fddc2f
+Swehockey districts,IFK Falköping IK,Västergötland,https://blob.api.swehockey.net/blob/f22f3873-b067-4418-ba08-ba50c82dc908.png,#121747
+Swehockey districts,LN 70 HC,Västergötland,https://blob.api.swehockey.net/blob/ef8ee42d-6e83-4672-9c11-379f44d293cd.png,#c8b374
+Swehockey districts,Vårgårda HC,Västergötland,https://blob.api.swehockey.net/blob/8a922f29-bdc7-4048-8887-42e08f557965.png,#7a869a
+Swehockey districts,Borås,Västergötland,https://blob.api.swehockey.net/blob/d4e4f177-2451-47d2-ae3f-b192236514b4.png,#002d66
+Swehockey districts,Tibro IK,Västergötland,https://blob.api.swehockey.net/blob/e3a18fb5-1e1d-4930-86f7-acb281ecc558.png,#ffb200
+Swehockey districts,Vänersborgs HC,Västergötland,https://blob.api.swehockey.net/blob/4681075e-b428-4d92-a28e-28bc0fc6793a.png,#fed100
+Swehockey districts,Tidaholms HF,Västergötland,https://blob.api.swehockey.net/blob/40d6a86d-6a23-4de4-9034-3f708979da59.png,#b7181a
+Swehockey districts,LHC UNGDOM,Östergötland,https://blob.api.swehockey.net/blob/19de4a1d-5d2b-4a74-b7d0-971b93f3e550.png,#1c335a
+Swehockey districts,HC Vita Hästen,Östergötland,https://blob.api.swehockey.net/blob/eca2af89-a860-4c2e-b5d8-159cf3331161.png,#c40008
+Swehockey districts,Linköping Mighty Ravens HC,Östergötland,https://blob.api.swehockey.net/blob/5bd66897-0378-4f6b-879e-59a4b35dca1d.png,#a00c0c
+Swehockey districts,Motala AIF HK,Östergötland,https://blob.api.swehockey.net/blob/913b48bd-9efb-4741-9d80-cb3491f91568.png,#fcde30
+Swehockey districts,Linköping HC,Östergötland,https://blob.api.swehockey.net/blob/c7666a08-1d2c-4866-ad50-79ed22da3250.png,#1c335a
+Swehockey districts,Mjölby HC,Östergötland,https://blob.api.swehockey.net/blob/5b9100c9-22bd-4227-a111-cf5989f85382.png,#ea0a0a
+Swehockey districts,HC Wettern,Östergötland,https://blob.api.swehockey.net/blob/f9912f64-fe42-4aab-aecf-455fcfb496c4.png,#071191
+Swehockey districts,HKL Make Believes,Östergötland,https://blob.api.swehockey.net/blob/a5897b35-6d75-4603-a88e-efe6707c545a.png,#ffe019
+Swehockey districts,Valdemarsviks IF,Östergötland,https://blob.api.swehockey.net/blob/2413df70-6e8a-436b-9542-520e47eb1097.png,#2e3192
+Swehockey districts,IK Guts Finspång,Östergötland,https://blob.api.swehockey.net/blob/8224148e-53fb-4d7a-af5f-dbe406f7ed2c.png,#ec1f24
+Swehockey districts,Häradsbygdens Sportsällskap,Dalarna,https://blob.api.swehockey.net/blob/af20034b-9557-40af-8640-5bad59c89646.png,#26497f
+Swehockey districts,Vansbro AIK IK,Dalarna,https://blob.api.swehockey.net/blob/d50ce349-71a7-4eed-ba1f-4ab0c70a098b.png,#7a869a
+Swehockey districts,Ludvika Hockey Förening,Dalarna,https://blob.api.swehockey.net/blob/268fd27f-0744-482f-9c5f-30e646a5195f.png,#054585
+Swehockey districts,Skogsbo SK,Dalarna,https://blob.api.swehockey.net/blob/37f9f36f-0d0d-4c43-9920-929d7f5f5463.png,#fdf21b
+Swehockey districts,Orsa IK,Dalarna,https://blob.api.swehockey.net/blob/7ad78707-93ae-4544-b67e-59d2c504f94c.png,#b52b43
+Swehockey districts,Skedvi/Säter IF,Dalarna,https://blob.api.swehockey.net/blob/a171a711-db36-4def-94fd-dcad9339a81d.png,#bf0000
+Swehockey districts,IFK Ore,Dalarna,https://blob.api.swehockey.net/blob/def2b1cc-bb2d-4547-978d-7b75f0d6b7ae.png,#1a2a68
+Swehockey districts,Hedemora SK,Dalarna,https://blob.api.swehockey.net/blob/11f99d0a-0d3f-4a5a-8802-8cfb348873c8.png,#ffdd0e
+Swehockey districts,Malung,Dalarna,https://blob.api.swehockey.net/blob/0dfb80df-1c9f-4248-a21d-7306a9c6148a.png,#2f4789
+Swehockey districts,BK Ockra Hockey,Dalarna,https://blob.api.swehockey.net/blob/4aed3b50-e27f-46ae-97cd-f391695f5f76.png,#885d30
+Swehockey districts,Sellnäs Idrottsförening,Dalarna,https://blob.api.swehockey.net/blob/ab715291-aa8f-432f-8e57-2618fc0e8548.png,#213693
+Swehockey districts,Falu IF,Dalarna,https://blob.api.swehockey.net/blob/d1042c5b-1e95-4bca-b5b1-e797d0818a29.png,#07419e
+Swehockey districts,Avesta BK,Dalarna,https://blob.api.swehockey.net/blob/2c8a714a-4706-452c-8fb8-9428def15e9f.png,#3e65a8
+Swehockey districts,Älvdalens HK,Dalarna,https://blob.api.swehockey.net/blob/07e3e5e8-98b5-4127-bdc2-c6ab81200da1.png,#168dc7
+Swehockey districts,Säters IF,Dalarna,https://blob.api.swehockey.net/blob/fe95b169-b5c8-4bba-a7c3-10b8cce50692.png,#bf0000
+Swehockey districts,Leksands IF,Dalarna,https://blob.api.swehockey.net/blob/beb1d5d0-361b-479c-a6af-f5e1d8c44e2a.png,#004995
+Swehockey districts,Björbo IF,Dalarna,https://blob.api.swehockey.net/blob/13c47a99-6856-46b9-97ee-4a94f711e3c7.png,#df2e26
+Swehockey districts,Borlänge,Dalarna,https://blob.api.swehockey.net/blob/9fdee22b-8824-43e6-8cc6-984801c21ffe.png,#a20000
+Swehockey districts,Kvarnsvedens GoIF IK,Dalarna,https://blob.api.swehockey.net/blob/f6764a85-7104-4bbd-a45a-1e9f81dc5740.png,#fcdc00
+Swehockey districts,Smedjebackens HC,Dalarna,https://blob.api.swehockey.net/blob/cda83a57-c742-4d13-b68b-a95a9e7d5862.png,#ee1e36
+Swehockey districts,Mora IK,Dalarna,https://blob.api.swehockey.net/blob/94bbe424-2353-4402-a529-87a7f4abb6c9.png,#ee2e24
+Swehockey districts,IK Sätra,Gästrikland,https://blob.api.swehockey.net/blob/6afaff70-8464-470f-a751-04276fae0ae9.png,#ff1a05
+Swehockey districts,Skutskärs SK,Gästrikland,https://blob.api.swehockey.net/blob/e0d76357-8b5e-4624-a618-1e6270bdce99.png,#e63112
+Swehockey districts,Ockelbo HC,Gästrikland,https://blob.api.swehockey.net/blob/345a1b81-fe64-4b7d-b8e9-57bf6517e441.png,#d30126
+Swehockey districts,Hille/Åbyggeby IK,Gästrikland,https://blob.api.swehockey.net/blob/e08b616a-68f9-44e5-806d-26257dfac607.png,#cbb65c
+Swehockey districts,Valbo,Gästrikland,https://blob.api.swehockey.net/blob/4729cca2-5c95-4f4c-bd20-dfd19681b19e.png,#0b563f
+Swehockey districts,Hedesunda IF,Gästrikland,https://blob.api.swehockey.net/blob/c5516f1d-8b8c-4db0-90c0-70972bd77425.png,#ed332b
+Swehockey districts,Strömsbro,Gästrikland,https://blob.api.swehockey.net/blob/8c8b3f16-f98c-4556-93d5-018b8a82cd7d.png,#e4452f
+Swehockey districts,Gävle GIK,Gästrikland,https://blob.api.swehockey.net/blob/4da2e39f-761a-4bbe-8ebf-fb0e528dfec4.png,#e12729
+Swehockey districts,Hofors HC,Gästrikland,https://blob.api.swehockey.net/blob/e02c7a9c-a8db-4520-be7e-36d2b044b2f3.png,#fdfe41
+Swehockey districts,IK Huge,Gästrikland,https://blob.api.swehockey.net/blob/ad36a4b9-cbe7-43e5-9c26-1674625eea73.png,#005aa5
+Swehockey districts,Brynäs IF,Gästrikland,https://blob.api.swehockey.net/blob/a250216d-31cc-47e7-898a-25fe093c8e38.png,#ffd004
+Swehockey districts,Sandvikens IK,Gästrikland,https://blob.api.swehockey.net/blob/9ef4841a-8da1-4f87-b031-4f6e3c755edc.png,#009746
+Swehockey districts,Järvsö IK,Hälsingland,https://blob.api.swehockey.net/blob/2b5fc5ef-40be-48c3-9065-34769ebb71ec.png,#d62a2e
+Swehockey districts,Bollnäs IS,Hälsingland,https://blob.api.swehockey.net/blob/306c250a-d3ad-4aa1-838e-019d98b2b11f.png,#ffff00
+Swehockey districts,Lindefallets SK,Hälsingland,https://blob.api.swehockey.net/blob/5dba80e5-d76c-435c-9281-7bd1c66c55fa.png,#008446
+Swehockey districts,Hudiksvall,Hälsingland,https://blob.api.swehockey.net/blob/c6825c6c-aa71-4c21-9b4a-351166d623bb.png,#dd0333
+Swehockey districts,Alfta GIF Hockey,Hälsingland,https://blob.api.swehockey.net/blob/347dcd9a-a83c-45b5-9902-17779ae21642.png,#315199
+Swehockey districts,Gällsta IK,Hälsingland,https://blob.api.swehockey.net/blob/06374450-f266-4a48-8a9f-4067f9a6e895.png,#4f2125
+Swehockey districts,Söderhamns IK,Hälsingland,https://blob.api.swehockey.net/blob/22859375-0183-4118-b1b5-64fc66e64b96.png,#e62320
+Swehockey districts,Hammarö HC,Värmland,https://blob.api.swehockey.net/blob/93dd3168-ee39-49c7-a965-f0a0196add5b.png,#023375
+Swehockey districts,Bofors IK Karlskoga,Värmland,https://blob.api.swehockey.net/blob/1068d4a1-05b5-44a3-8651-aad5b490cc1d.png,#1a3763
+Swehockey districts,Färjestad BK,Värmland,https://blob.api.swehockey.net/blob/8740050c-aa74-45dd-8baf-ed198f19598c.png,#009b5e
+Swehockey districts,Sunne IK,Värmland,https://blob.api.swehockey.net/blob/bfbf8032-1586-4882-8078-d74a553a3a11.png,#253f8c
+Swehockey districts,Karlskoga Ishockeyklubb,Värmland,https://blob.api.swehockey.net/blob/95ec58ed-fac0-4440-a807-6633a44e8353.png,#232c4e
+Swehockey districts,Säffle HC,Värmland,https://blob.api.swehockey.net/blob/d931d1b5-73eb-47eb-85e6-fedcbc12bc9e.png,#000057
+Swehockey districts,Forshaga,Värmland,https://blob.api.swehockey.net/blob/486eaeeb-7e6e-4d50-a373-44de276a3778.png,#7a869a
+Swehockey districts,Charlottenbergs HC,Värmland,https://blob.api.swehockey.net/blob/6cdf9662-d3ba-4460-aa3a-e3dfc4288c37.png,#f01a23
+Swehockey districts,Kristinehamns HT,Värmland,https://blob.api.swehockey.net/blob/9eb05e58-bb4e-44c6-bf55-61941deda1b3.png,#003690
+Swehockey districts,Nor IK Karlstad Hockey,Värmland,https://blob.api.swehockey.net/blob/8901d615-88b2-42d2-83a0-36a0cb2dc95d.png,#e30613
+Swehockey districts,Solstad Hockey Club,Värmland,https://blob.api.swehockey.net/blob/791dce83-db7f-4d37-9f42-fc787f16be52.png,#fff90f
+Swehockey districts,Kils AIK IK,Värmland,https://blob.api.swehockey.net/blob/1477af0c-32c6-4824-8e6b-14afe5c6461c.png,#c82236
+Swehockey districts,Grums,Värmland,https://blob.api.swehockey.net/blob/dd739b5b-deaf-4fec-8bbc-328f0b31ce80.png,#2f3490
+Swehockey districts,Viking HC,Värmland,https://blob.api.swehockey.net/blob/2e9816ab-392b-41b6-bf86-c980c1e2c9cf.png,#e21515
+Swehockey districts,Arvika HC,Värmland,https://blob.api.swehockey.net/blob/6faa6209-ac89-474c-b961-84ca4ab11e67.png,#fe0000
+Swehockey districts,Bofors IK Ungdom HK,Värmland,https://blob.api.swehockey.net/blob/b3bfb912-fa0e-4272-8bf4-1c3a10eb6dbc.png,#156db5
+Swehockey districts,Filipstads IF:s Ishockeyklubb,Värmland,https://blob.api.swehockey.net/blob/93d16653-c2b9-4a1e-b2aa-7933abdaf08a.png,#feca16
+Swehockey districts,IFK Munkfors,Värmland,https://blob.api.swehockey.net/blob/86daa07c-d865-4a63-9240-a22ff51cb6b8.png,#0000fe
+Swehockey districts,Arboga,Västmanland,https://blob.api.swehockey.net/blob/ff88db49-5fd6-42b0-8dbd-38b04c899bc9.png,#171796
+Swehockey districts,Kungsörs IK,Västmanland,https://blob.api.swehockey.net/blob/8a9308f7-b33d-4509-be67-36a8f58a177a.png,#ac0200
+Swehockey districts,Surahammar,Västmanland,https://blob.api.swehockey.net/blob/cc50f589-7f20-4ac7-904f-9c4c00427711.png,#ce052c
+Swehockey districts,Västerås,Västmanland,https://blob.api.swehockey.net/blob/474c4835-ca5f-416d-badd-c1cb8fccd933.png,#fad114
+Swehockey districts,Köping IF,Västmanland,https://blob.api.swehockey.net/blob/a4fd37dc-293d-48db-853e-663c5cdce340.png,#151a51
+Swehockey districts,Västerås Pickels HC,Västmanland,https://blob.api.swehockey.net/blob/79230aec-acb3-4f4b-83a8-e62eeff69e53.png,#3a8743
+Swehockey districts,Västerås IK Ungdom,Västmanland,https://blob.api.swehockey.net/blob/5064c259-82fa-46ef-aeb2-c63c5421d441.png,#ffdc03
+Swehockey districts,Hallstahammars HK,Västmanland,https://blob.api.swehockey.net/blob/dea220fe-5794-4ecc-9fe8-bfa17cbd4110.png,#ec545c
+Swehockey districts,Sala HK,Västmanland,https://blob.api.swehockey.net/blob/afc9a3e9-0b47-4124-92c8-0ba86d23fe23.png,#048744
+Swehockey districts,Fagersta AIK,Västmanland,https://blob.api.swehockey.net/blob/8bad4219-b435-478f-9b6c-ff1a2f3ec2da.png,#24346b
+Swehockey districts,Västerås SK Hockeyklubb,Västmanland,https://blob.api.swehockey.net/blob/cbc1c277-e883-483a-bdc2-01c6bb62ee18.png,#18612b
+Swehockey districts,Nora HC,Örebro,https://blob.api.swehockey.net/blob/525e9672-5f70-46dc-91ae-541e4980e1ce.png,#db261b
+Swehockey districts,Fellingsbro/Frövi IK,Örebro,https://blob.api.swehockey.net/blob/8a9da020-ef0f-4bf3-aea8-c065dac94da3.png,#ffbf0e
+Swehockey districts,Hällefors IK,Örebro,https://blob.api.swehockey.net/blob/c6bd3df3-0104-4d20-b542-270ab5e4f616.png,#a02843
+Swehockey districts,Örebro HK,Örebro,https://blob.api.swehockey.net/blob/a0cd588b-43c1-4353-8449-e314a7c09abe.png,#e4032b
+Swehockey districts,IFK Hallsberg Hockey,Örebro,https://blob.api.swehockey.net/blob/50d17b3b-ec41-447a-9f05-397d9db9ba11.png,#07377a
+Swehockey districts,Lindlöven,Örebro,https://blob.api.swehockey.net/blob/74a010c2-7788-4c7b-b9cd-d2f9cffaba3f.png,#004999
+Swehockey districts,HC Örnen,Örebro,https://blob.api.swehockey.net/blob/890112c1-2e0c-4783-ad18-dd38f0aadf23.png,#fbc400
+Swehockey districts,Kumla,Örebro,https://blob.api.swehockey.net/blob/1661ba17-6b4e-4fd1-98b8-909e9f1bdebb.png,#faab9d
+Swehockey districts,Guldsmedshytte SK,Örebro,https://blob.api.swehockey.net/blob/7281d304-f3c8-4b36-a1a8-3936a4fd66d4.png,#286452
+Swehockey districts,Örebro Hockey UF,Örebro,https://blob.api.swehockey.net/blob/9c9f0277-6235-4d1b-baad-bdc243c7c4e2.png,#d73039
+Swehockey districts,IK Graip,Gotland,https://blob.api.swehockey.net/blob/57b9aaa5-3696-46f3-88f2-b2f3e3334699.png,#250f75
+Swehockey districts,Sudrets HC,Gotland,https://blob.api.swehockey.net/blob/2138ae11-910a-4326-bced-b70ca7705f4b.png,#00863c
+Swehockey districts,Visby-Roma HK Ungdom,Gotland,https://blob.api.swehockey.net/blob/c2fbadb0-6fda-4823-858f-484085636349.png,#eec226
+Swehockey districts,Visby Roma,Gotland,https://blob.api.swehockey.net/blob/dede4ea6-0da1-48c5-a952-e82a1d6606b7.png,#eec226
+Swehockey districts,Sundbybergs IK,Stockholm,https://blob.api.swehockey.net/blob/6ae768b8-847d-43fc-beb9-a0e57ae6d094.png,#009945
+Swehockey districts,IK Göta,Stockholm,https://blob.api.swehockey.net/blob/749a71a0-ce6d-46a9-8fb8-b6667d25dbfb.png,#a18427
+Swehockey districts,Örby IS,Stockholm,https://blob.api.swehockey.net/blob/63386806-2d1b-4565-8463-8c4f84a25601.png,#2d3798
+Swehockey districts,Arken HC,Stockholm,https://blob.api.swehockey.net/blob/381a3b32-e76e-48ec-a2ef-4ba253392089.png,#7a869a
+Swehockey districts,Nynäshamns IF HC,Stockholm,https://blob.api.swehockey.net/blob/b15a3200-841f-4718-b95a-870066a2f80d.png,#ffd023
+Swehockey districts,Hovet HC,Stockholm,https://blob.api.swehockey.net/blob/d0411551-b0e2-436b-8eb8-ab8ce8a9e91d.png,#ffd389
+Swehockey districts,Sundbybergs HS,Stockholm,https://blob.api.swehockey.net/blob/2feed51c-fd99-489c-b8f1-55a8a7c4c53f.png,#7a869a
+Swehockey districts,Sollentuna,Stockholm,https://blob.api.swehockey.net/blob/e99716d0-f2b5-48a8-b650-0a2ef7939209.png,#ab1126
+Swehockey districts,Solna SK,Stockholm,https://blob.api.swehockey.net/blob/10045246-3044-4175-a690-432ff97cecbb.png,#e9431d
+Swehockey districts,Kallhälls IF,Stockholm,https://blob.api.swehockey.net/blob/c081368e-c884-4d6e-9350-e294d2685123.png,#d51d43
+Swehockey districts,KTH:s Ishockeyförening,Stockholm,https://blob.api.swehockey.net/blob/8e85da4a-c6b4-40e1-8edd-cc24b3437f5d.png,#131862
+Swehockey districts,Brinkens IF,Stockholm,https://blob.api.swehockey.net/blob/428d485c-7fca-4c9b-bc07-c29e368713af.png,#ca0000
+Swehockey districts,IK Waxholm,Stockholm,https://blob.api.swehockey.net/blob/c7eab146-fa62-4f12-ac8f-9c73356e2885.png,#ee1c25
+Swehockey districts,MB Hockey,Stockholm,https://blob.api.swehockey.net/blob/ba090f26-e188-491b-8d71-0b912181b8e7.png,#cc0232
+Swehockey districts,AIK,Stockholm,https://blob.api.swehockey.net/blob/fa16048f-577c-45e8-b39d-600dfd95cc2f.png,#00004d
+Swehockey districts,Väsby,Stockholm,https://blob.api.swehockey.net/blob/8cac1ff9-fe18-4929-ad96-e2e2732266f7.png,#cd7579
+Swehockey districts,Boo HC,Stockholm,https://blob.api.swehockey.net/blob/7dc00bda-5dba-44f5-90ee-4e110593f5d8.png,#5f1404
+Swehockey districts,IFK Täby HC,Stockholm,https://blob.api.swehockey.net/blob/1bfec5c5-42b3-4bf7-93a5-ca68cb42712c.png,#ff0303
+Swehockey districts,Bäverdalens Ishockeyklubb,Stockholm,https://blob.api.swehockey.net/blob/a15977f2-bf10-44f2-83c3-a5b5bfd06001.png,#934826
+Swehockey districts,Lidingö Vikings HC,Stockholm,https://blob.api.swehockey.net/blob/981e6823-4d2f-466e-8a1b-374ac48998b5.png,#122643
+Swehockey districts,Hanviken,Stockholm,https://blob.api.swehockey.net/blob/101428e9-ee0c-49a4-9d13-ba79c098d2df.png,#e4022c
+Swehockey districts,Täby Titans IF,Stockholm,https://blob.api.swehockey.net/blob/e68d29c6-3c2d-406c-a74a-5caaad7f1237.png,#ee7502
+Swehockey districts,Hässelby Kälvesta HC,Stockholm,https://blob.api.swehockey.net/blob/df95574e-30a1-43d8-aaab-22b8d31f4417.png,#91161a
+Swehockey districts,Älta IF,Stockholm,https://blob.api.swehockey.net/blob/d9f9011f-9ecc-4fba-ab78-0f353f495c69.png,#ffc423
+Swehockey districts,Viggbyholms IK,Stockholm,https://blob.api.swehockey.net/blob/c4531ce6-d046-4cb3-9ed9-c335848d3410.png,#d60524
+Swehockey districts,Norrort HC,Stockholm,https://blob.api.swehockey.net/blob/21f0b275-11cb-444b-8470-950803149fdf.png,#e0c626
+Swehockey districts,Djurgårdens IF,Stockholm,https://blob.api.swehockey.net/blob/6652edbf-9af5-4edb-9269-9bab91fc8d4d.png,#ffde00
+Swehockey districts,AC Camelen,Stockholm,https://blob.api.swehockey.net/blob/98d96395-ba3e-473d-82b7-4c282278d239.png,#244f3b
+Swehockey districts,IFK Österåker Hockey,Stockholm,https://blob.api.swehockey.net/blob/71a11568-25dc-4db1-9e3a-9806a8d85fb5.png,#003359
+Swehockey districts,Flemingsbergs IK,Stockholm,https://blob.api.swehockey.net/blob/de7aa6a3-d28d-47c0-8241-20a79537c70c.png,#ffd401
+Swehockey districts,Mälarö Hockeyförening,Stockholm,https://blob.api.swehockey.net/blob/2ad50bd3-4ade-4d41-b2a5-4a3ec726219c.png,#001f5b
+Swehockey districts,Hammarby,Stockholm,https://blob.api.swehockey.net/blob/17baaa48-a92e-4753-a40b-6073c2a86cf3.png,#358c01
+Swehockey districts,Vallentuna,Stockholm,https://blob.api.swehockey.net/blob/dc844d38-7511-4c69-acfc-3a58dc262f42.png,#ea0019
+Swehockey districts,FOC Farsta IF,Stockholm,https://blob.api.swehockey.net/blob/bd832aac-7d5b-498e-a29c-a640cd9b3ea6.png,#d8636b
+Swehockey districts,Tumba,Stockholm,https://blob.api.swehockey.net/blob/504f95e2-2e35-4afc-8765-db1782030b8f.png,#d60026
+Swehockey districts,SKÅ IK & Bygdegård,Stockholm,https://blob.api.swehockey.net/blob/3cfc0100-527d-4bc1-97dd-ebafb1bf2207.png,#0134a1
+Swehockey districts,Kista HC,Stockholm,https://blob.api.swehockey.net/blob/e2339ea7-8a0a-48ce-bba4-915e8fc23f41.png,#d62100
+Swehockey districts,Segeltorp,Stockholm,https://blob.api.swehockey.net/blob/cdb62d7f-36fc-45d7-9bb6-515014c104f8.png,#0a1e5b
+Swehockey districts,Haninge,Stockholm,https://blob.api.swehockey.net/blob/375c55e7-2b14-46c8-ad44-6bba9c66b732.png,#610519
+Swehockey districts,Spånga IS IK,Stockholm,https://blob.api.swehockey.net/blob/bba95806-d6bf-4e21-b8ba-370f70fd33fb.png,#1b2741
+Swehockey districts,IFK Salem,Stockholm,https://blob.api.swehockey.net/blob/e028ed9d-b065-4884-af22-1980f13eb284.png,#2d6f48
+Swehockey districts,Trångsund,Stockholm,https://blob.api.swehockey.net/blob/afad92b2-55d4-4fd3-8989-1ec51423cb28.png,#001365
+Swehockey districts,Huddinge,Stockholm,https://blob.api.swehockey.net/blob/48a67377-d542-4613-b9dc-74ec3d5847ef.png,#000083
+Swehockey districts,Nacka,Stockholm,https://blob.api.swehockey.net/blob/4920604c-5bde-45e1-a872-cf3ba86d640f.png,#3750a0
+Swehockey districts,Grantorp AIK,Stockholm,https://blob.api.swehockey.net/blob/1c041428-a6a0-4a2f-9dc0-af84396d8892.png,#79050f
+Swehockey districts,Tullinge TP HC,Stockholm,https://blob.api.swehockey.net/blob/a732a3ee-5fb0-461d-8cf6-5ef05dbd5127.png,#006636
+Swehockey districts,Lidingö Islanders HC,Stockholm,https://blob.api.swehockey.net/blob/1037ce42-6f13-46fc-82de-4c9c3438beff.png,#f57921
+Swehockey districts,Järfälla HC,Stockholm,https://blob.api.swehockey.net/blob/184c68ef-a8a8-4ec8-8769-1c375f31bfd6.png,#ee3425
+Swehockey districts,SDE HF,Stockholm,https://blob.api.swehockey.net/blob/2469ef0b-a555-4727-8b08-519970e9da41.png,#e3d29f
+Swehockey districts,Värmdö HC,Stockholm,https://blob.api.swehockey.net/blob/868603a9-2999-410f-8cbb-4d9eb0a1d831.png,#af1c2b
+Swehockey districts,Norsborgs IF,Stockholm,https://blob.api.swehockey.net/blob/3ad1086f-577b-4f6c-8a23-57bbb60e8ecc.png,#003b75
+Swehockey districts,Saltsjöbadens IF,Stockholm,https://blob.api.swehockey.net/blob/fcfa8b18-565d-4bd9-8bdc-a2b448d37d47.png,#120980
+Swehockey districts,Linden,Södermanland,https://blob.api.swehockey.net/blob/72320615-dd33-40cc-8d22-f86d4552ced2.png,#ce1225
+Swehockey districts,Katrineholms HF 95,Södermanland,https://blob.api.swehockey.net/blob/695ae1af-c138-4a96-b6af-3337c3fcacda.png,#b9112a
+Swehockey districts,Åker/Strängnäs,Södermanland,https://blob.api.swehockey.net/blob/ab7a7cb8-ba9d-4ce8-be24-e45f20510988.png,#fcd00d
+Swehockey districts,Flens HC Flames,Södermanland,https://blob.api.swehockey.net/blob/8b72051e-7710-4a31-a099-7069735d8d00.png,#d13200
+Swehockey districts,Södertälje SK,Södermanland,https://blob.api.swehockey.net/blob/d46dcb03-fd0b-4849-b0bc-22c90cafaaca.png,#006eb9
+Swehockey districts,Kringelstan Veteran HK,Södermanland,https://blob.api.swehockey.net/blob/fb727a27-b04c-46fc-9cad-286a6bd96914.png,#e6be0e
+Swehockey districts,Gnesta IK,Södermanland,https://blob.api.swehockey.net/blob/b41e7e83-1137-4a7b-982a-7f7f2f369d3e.png,#133355
+Swehockey districts,IFK Mariefred,Södermanland,https://blob.api.swehockey.net/blob/a659a445-78f3-42ed-97ff-f3d2cea9ed82.png,#11468b
+Swehockey districts,Nyköping,Södermanland,https://blob.api.swehockey.net/blob/b956baad-a7c3-44ac-8e99-a0f59054b7de.png,#8a2518
+Swehockey districts,Nyköpings AIK,Södermanland,https://blob.api.swehockey.net/blob/c34067ea-01bc-46df-aa8c-468954dcc40a.png,#fecb00
+Swehockey districts,Järna SK,Södermanland,https://blob.api.swehockey.net/blob/f6007b64-537e-4f59-bf7f-1ccd4ac5fdf8.png,#9f131c
+Swehockey districts,Uppsala Young Hockey Club,Uppland,https://blob.api.swehockey.net/blob/d0ddde9f-8f23-4b7f-87e8-923db9a9b6c1.png,#aa820a
+Swehockey districts,Ullfors Hockeyklubb,Uppland,https://blob.api.swehockey.net/blob/5701fc49-66f9-48eb-88ee-968610b88c17.png,#7a869a
+Swehockey districts,Gimo IF HC,Uppland,https://blob.api.swehockey.net/blob/87961223-de63-4279-83c1-f28ab7a68b80.png,#0000f4
+Swehockey districts,Knivsta IS,Uppland,https://blob.api.swehockey.net/blob/221e8834-2f98-48cc-b71f-41ba705e23d4.png,#7a869a
+Swehockey districts,Rimbo IF,Uppland,https://blob.api.swehockey.net/blob/a455fedb-8ee0-4d0d-bbc1-793b60502305.png,#223c91
+Swehockey districts,Bålsta HC,Uppland,https://blob.api.swehockey.net/blob/16cb343e-123f-457d-a583-93d4b2cd595f.png,#327a38
+Swehockey districts,Östhammars SK,Uppland,https://blob.api.swehockey.net/blob/7d9fc569-5174-443a-bc42-51ab052eed3c.png,#f94246
+Swehockey districts,Hallsta IK,Uppland,https://blob.api.swehockey.net/blob/f348a0e7-028e-4a6c-bef7-a1429ecee29d.png,#f0e70a
+Swehockey districts,Östervåla IF,Uppland,https://blob.api.swehockey.net/blob/e2c0b07e-c3bd-4916-a554-097f2c59f1ed.png,#f3b910
+Swehockey districts,Enköping,Uppland,https://blob.api.swehockey.net/blob/847a8ea8-c336-4523-b288-1facf4ec8738.png,#007a3b
+Swehockey districts,Wings,Uppland,https://blob.api.swehockey.net/blob/14dc58ba-0303-420e-8e78-aad5dbf83eb2.png,#00074d
+Swehockey districts,Norrtälje IK,Uppland,https://blob.api.swehockey.net/blob/753582b9-4f87-470a-84db-318ce350296e.png,#cf263b
+Swehockey districts,SHK Hockey Club,Uppland,https://blob.api.swehockey.net/blob/dfcc89f6-27e3-4ff5-aef0-4e7216f1ec62.png,#fcb330
+Swehockey districts,Almtuna IS,Uppland,https://blob.api.swehockey.net/blob/bb40563b-ba12-432c-9f49-07c8701fe692.png,#ed1b2e
+Swehockey districts,SK Iron Hockey,Uppland,https://blob.api.swehockey.net/blob/45912421-80e3-47f3-b1c0-d599be5b8eec.png,#0079bc
+Swehockey districts,Tierps HK,Uppland,https://blob.api.swehockey.net/blob/fdb0b411-c4c3-4ed4-87f9-c7259ccfbcc6.png,#ff0000
+Swehockey districts,Knivsta Idrottsklubb,Uppland,https://blob.api.swehockey.net/blob/81dc3e3a-a12d-41b1-b948-abd2ab99e250.png,#7a869a
+Swehockey districts,Östersund,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/fac63b0d-117a-42d4-9831-9b22c0fa3dcc.png,#ffff01
+Swehockey districts,Brunflo,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/7203de82-3d27-460a-b1fc-dc4f6aca755a.png,#fbe41a
+Swehockey districts,Järpens IF,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/c7e3d1bf-d034-4cee-b99d-6ec9d7387832.png,#151f74
+Swehockey districts,Näldens IF,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/40428612-0027-4d48-a42a-9fd86606e577.png,#f7ec18
+Swehockey districts,Frösö IK,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/0d2ed3d4-05f3-49d8-b646-d319c1d9351a.png,#7a869a
+Swehockey districts,Svegs IK,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/a19498a8-6225-4a1e-9a62-b1ea048d0888.png,#cc3234
+Swehockey districts,IFK Strömsund,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/9732a86f-6c4d-461a-9911-054d4dfdded4.png,#0071a8
+Swehockey districts,Svenstaviks HK,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/aa3f0669-74d1-4747-b569-a87dc7708e92.png,#402769
+Swehockey districts,Bräcke IK,Jämtl. Härjedalen,https://blob.api.swehockey.net/blob/6ebd57d0-3c9b-4918-8b06-648cca8ba3be.png,#0c05b5
+Swehockey districts,Sundsvall,Medelpad,https://blob.api.swehockey.net/blob/3c3a4617-8278-4d36-bfc6-9d22ee6d599f.png,#1d2d40
+Swehockey districts,Timrå IK,Medelpad,https://blob.api.swehockey.net/blob/b3873a31-c3bf-4419-8d75-33f1716c48d3.png,#d74337
+Swehockey districts,Njurunda SK,Medelpad,https://blob.api.swehockey.net/blob/f39d1714-6dd1-4f64-8984-327fabe79e39.png,#021c81
+Swehockey districts,Kovlands IshF,Medelpad,https://blob.api.swehockey.net/blob/b4674196-ee29-4540-9ee2-de1105569189.png,#27487e
+Swehockey districts,Ånge IK,Medelpad,https://blob.api.swehockey.net/blob/b14c9dfd-bbae-4e79-8373-ebbe6ab759d3.png,#af4043
+Swehockey districts,Bodens Ishockeyklubb,Norrbotten,https://blob.api.swehockey.net/blob/bff3ef4b-0dff-43cd-86fd-47be8b8b7437.png,#ad1b2e
+Swehockey districts,Sunderby SK,Norrbotten,https://blob.api.swehockey.net/blob/9903f2af-13f7-47b2-8ba6-ac3fd22bc9c7.png,#0001fc
+Swehockey districts,Kiruna IF,Norrbotten,https://blob.api.swehockey.net/blob/357270f9-857d-45ef-a1b8-67ab39070c52.png,#ffde12
+Swehockey districts,Piteå,Norrbotten,https://blob.api.swehockey.net/blob/50ac8464-9ea9-4052-9b0d-a09ab650f61c.png,#be1e2d
+Swehockey districts,Munksund-Skuthamns SK,Norrbotten,https://blob.api.swehockey.net/blob/adf6968a-d42f-4742-b044-b00a89371b09.png,#7a869a
+Swehockey districts,Brooklyn Tigers HF,Norrbotten,https://blob.api.swehockey.net/blob/da219b79-5c5d-4957-a7cc-a1bdad1427c0.png,#cf112d
+Swehockey districts,Luleå HF,Norrbotten,https://blob.api.swehockey.net/blob/4df6dcae-0435-44b1-99dd-bf2fd7e9bf51.png,#ffff01
+Swehockey districts,Malmbergets AIF,Norrbotten,https://blob.api.swehockey.net/blob/9aa60be7-0bdc-46c5-aca2-3ab5c51d55f4.png,#009f3c
+Swehockey districts,IFK Arvidsjaur,Norrbotten,https://blob.api.swehockey.net/blob/b2391952-440a-4d94-9243-d19e3a6534af.png,#efeb16
+Swehockey districts,Pajala HC,Norrbotten,https://blob.api.swehockey.net/blob/67b5ca71-0966-42fe-898e-ce917873f000.png,#edde08
+Swehockey districts,StiL Hockeyförening,Norrbotten,https://blob.api.swehockey.net/blob/161d77b7-fb71-4d9d-a86d-eb972e819bad.png,#00adef
+Swehockey districts,Brooklyn Tigers UHF,Norrbotten,https://blob.api.swehockey.net/blob/c5d9009f-02e5-4cb8-9e7b-6024bafe4adc.png,#cb090a
+Swehockey districts,Rosvik IK,Norrbotten,https://blob.api.swehockey.net/blob/9fcd9d0d-0cc7-4986-9fdf-ec2191d707cb.png,#006700
+Swehockey districts,Kiruna IF Ungdom,Norrbotten,https://blob.api.swehockey.net/blob/0dca88bd-08d8-46cb-9a7a-83aa9cc136d9.png,#ffde12
+Swehockey districts,Överkalix IF,Norrbotten,https://blob.api.swehockey.net/blob/415feac0-7d3f-4be4-99a6-beb1f5f960d4.png,#1d2882
+Swehockey districts,Övertorneå HF,Norrbotten,https://blob.api.swehockey.net/blob/5c5b203c-dac2-4bd1-9889-66b0b9046f82.png,#f8eb0a
+Swehockey districts,Asplöven Haparanda Hockey Förening,Norrbotten,https://blob.api.swehockey.net/blob/2eca1ddf-4d80-40b5-835f-762b1f4248dd.png,#720813
+Swehockey districts,Älvsby IF HK,Norrbotten,https://blob.api.swehockey.net/blob/beb8b46c-9157-47d8-8313-5e37ca84e8ea.png,#00ac4e
+Swehockey districts,HaparandaTornio UHC,Norrbotten,https://blob.api.swehockey.net/blob/fad8684f-bfda-4284-86bc-d45cb09d8d61.png,#163d83
+Swehockey districts,IF Kalix Hockey,Norrbotten,https://blob.api.swehockey.net/blob/98213b01-ac37-4dbb-aa3b-90df74650c4f.png,#7a869a
+Swehockey districts,Kalix,Norrbotten,https://blob.api.swehockey.net/blob/bbb4ec5b-cc67-40ce-ba42-6c6e5b3b3b28.png,#f6284f
+Swehockey districts,Boden,Norrbotten,https://blob.api.swehockey.net/blob/9b4e2daa-76d1-442e-a9c6-29fccf3b7ee6.png,#b1202e
+Swehockey districts,Jokkmokks HF,Norrbotten,https://blob.api.swehockey.net/blob/250cb2c5-abb8-44c8-afa6-567f5333e190.png,#fbe000
+Swehockey districts,Kiruna AIF,Norrbotten,https://blob.api.swehockey.net/blob/652d4f91-fba1-46d2-a1c2-246894d2a505.png,#cb0101
+Swehockey districts,Hertsörinken IF,Norrbotten,https://blob.api.swehockey.net/blob/f9893fa5-f5d2-4d9f-8fc0-e5bc55cb37aa.png,#7a869a
+Swehockey districts,Umeå Hockey Klubb,Västerbotten,https://blob.api.swehockey.net/blob/8da5c894-02c2-4955-b923-85f122c42a02.png,#263371
+Swehockey districts,Norsjö HC,Västerbotten,https://blob.api.swehockey.net/blob/2fa42072-2c4d-4100-af20-37d1ad9d4dca.png,#fc1d29
+Swehockey districts,Bureå IF,Västerbotten,https://blob.api.swehockey.net/blob/58e69297-0870-458d-9836-ba3bdbdf70d4.png,#c3a559
+Swehockey districts,Lögdeå Nordmaling Hockey,Västerbotten,https://blob.api.swehockey.net/blob/51bd3b54-d243-4efc-bb6e-e2853cd401fc.png,#a81526
+Swehockey districts,Lycksele SK,Västerbotten,https://blob.api.swehockey.net/blob/10ac9c11-7a0b-4474-9724-e4edb6fd3a83.png,#387c65
+Swehockey districts,Umeå Dragons HC,Västerbotten,https://blob.api.swehockey.net/blob/751be2d3-2913-4d36-a49c-0d1ee6ff7274.png,#a01f62
+Swehockey districts,Vindelns HF,Västerbotten,https://blob.api.swehockey.net/blob/e0a5e1fe-732e-4c25-b82a-4399332eb7dc.png,#005aa3
+Swehockey districts,Åsele IK,Västerbotten,https://blob.api.swehockey.net/blob/33ed2d00-3f76-4924-9eff-a9303ba44e19.png,#ffff00
+Swehockey districts,Teg,Västerbotten,https://blob.api.swehockey.net/blob/28e2d7c5-2ae6-4365-bceb-6fa9e0416225.png,#a20f22
+Swehockey districts,Vännäs,Västerbotten,https://blob.api.swehockey.net/blob/ec78b880-6a14-450b-9edd-c92a9995ea55.png,#f5d402
+Swehockey districts,Skellefteå AIK,Västerbotten,https://blob.api.swehockey.net/blob/8639c411-7f06-4f5f-a0b8-a19842bafd02.png,#ffc323
+Swehockey districts,Trixa Hockey,Västerbotten,https://blob.api.swehockey.net/blob/8d2638de-afad-4c9e-946d-3cd4677a2474.png,#08389a
+Swehockey districts,Storumans IK,Västerbotten,https://blob.api.swehockey.net/blob/2c82f1cf-e688-4fb8-9ef3-560ff4ddc27e.png,#0071bd
+Swehockey districts,Tegs SK Hockey Ungdom,Västerbotten,https://blob.api.swehockey.net/blob/3a9cf80b-9452-4aca-8d49-b5b8c5cfcd55.png,#a20f22
+Swehockey districts,Burträsk HC,Västerbotten,https://blob.api.swehockey.net/blob/449fcde0-d51a-4f99-a2e9-d1a66071c14b.png,#ff0000
+Swehockey districts,Malå IF,Västerbotten,https://blob.api.swehockey.net/blob/98b029d9-f5bd-4e68-89be-0a7ea24820fc.png,#006600
+Swehockey districts,Vitbergets Hockey Club,Västerbotten,https://blob.api.swehockey.net/blob/aa7c40d6-3f54-4ac9-b7df-7742db315cbd.png,#9d5827
+Swehockey districts,Bolidens FFI,Västerbotten,https://blob.api.swehockey.net/blob/99ccb8c8-ccae-4bf5-bfc6-2c0b65826de7.png,#03658f
+Swehockey districts,IF Björklöven,Västerbotten,https://blob.api.swehockey.net/blob/62cef7ab-9171-44db-acfd-d736d62a5b19.png,#115740
+Swehockey districts,Clemensnäs HC,Västerbotten,https://blob.api.swehockey.net/blob/183caf98-a63a-4dad-8f5f-7f42c68b71fd.png,#3332ff
+Swehockey districts,Vilhelmina IK,Västerbotten,https://blob.api.swehockey.net/blob/eb32c46a-7783-43c1-be01-1fa77e2b2b2e.png,#01338c
+Swehockey districts,Lejon,Västerbotten,https://blob.api.swehockey.net/blob/e863dbe7-03a8-4181-b143-083dea90b2bb.png,#eab011
+Swehockey districts,Örnsköldsvik,Ångermanland,https://blob.api.swehockey.net/blob/bc746804-5301-457b-ab5b-a2f53dd7d3fc.png,#011851
+Swehockey districts,KB65 HK,Ångermanland,https://blob.api.swehockey.net/blob/aee2e84a-f409-4b97-abef-deca5a258ec8.png,#184073
+Swehockey districts,Härnö Ishockeyklubb,Ångermanland,https://blob.api.swehockey.net/blob/2b246d2a-b26d-4670-9097-e8a95f72a454.png,#e5c00d
+Swehockey districts,Svedjeholmens IF,Ångermanland,https://blob.api.swehockey.net/blob/97802e41-04dd-4764-bd8c-abd6998f84ea.png,#ed1b24
+Swehockey districts,Höga Kusten HF,Ångermanland,https://blob.api.swehockey.net/blob/e936d6f3-d08b-4f19-8484-704c5f48e14e.png,#b70006
+Swehockey districts,Järveds IF,Ångermanland,https://blob.api.swehockey.net/blob/a12c4ddb-532e-4055-b6ce-3ec40dc9db02.png,#fbb900
+Swehockey districts,Anundsjö IF,Ångermanland,https://blob.api.swehockey.net/blob/ee3e039b-cff3-49e6-874c-5d8da6ebcc8f.png,#23017c
+Swehockey districts,Hotings IF,Ångermanland,https://blob.api.swehockey.net/blob/4653bf7b-99f9-43d0-931e-ce8fb880880c.png,#043b9f
+Swehockey districts,Ramsele IK,Ångermanland,https://blob.api.swehockey.net/blob/fc7e3287-48c1-4236-935b-46f01d5bc785.png,#ff0000
+Swehockey districts,AIK-Hockey Härnösand,Ångermanland,https://blob.api.swehockey.net/blob/f318c032-71d4-4def-98d6-ab5f78040cd1.png,#fff211
+Swehockey districts,Kramfors-Alliansen,Ångermanland,https://blob.api.swehockey.net/blob/df6bab88-b289-4a60-a042-b476a52e1243.png,#301e72
+Swehockey districts,ÖSK HK,Ångermanland,https://blob.api.swehockey.net/blob/74982925-3f45-48b1-b234-9fbd809e8b9e.png,#12428c
+Swehockey districts,MoDo Hockey,Ångermanland,https://blob.api.swehockey.net/blob/be01c536-9b3c-427f-861d-65b5a9fdc6c3.png,#df1c20
+Swehockey districts,Sollefteå,Ångermanland,https://blob.api.swehockey.net/blob/e6aa960b-0c91-406c-b763-474ba2f33507.png,#ffe517
+Swehockey districts,Team Härnösand HC,Ångermanland,https://blob.api.swehockey.net/blob/992d7b6c-27d2-4c70-befb-634edabb1e7a.png,#e34230
+Swehockey districts,Husum HK,Ångermanland,https://blob.api.swehockey.net/blob/be164a3d-bdbf-471c-b9d7-f7bd364db841.png,#fe0000

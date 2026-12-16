@@ -559,6 +559,23 @@ class Importer:
                         print(league, s["name"], sid, len(rows), "table rows", flush=True)
                     time.sleep(self.pause)
 
+    def import_cups(self, league: str) -> None:
+        """The playoff and play-out trees of the season the league's landing page shows (the active one, else the newest), read again on every
+        run (ponytail: a few requests a day; older seasons keep the tree they last had)."""
+        seasons = self.store.seasons(league) if league in SWE_LEAGUES else []
+        s = next((x for x in seasons if x["state"] == "active"), max(seasons, key=lambda x: x["name"], default=None))
+        for stage, _, _, ids in stages(s, self.extra_stages(league, s)) if s else ():
+            for sid in ids if stage in ("playoffs", "playout") else ():
+                try:
+                    ties = self.swe.cup(sid)
+                except requests.RequestException as e:
+                    print(league, s["name"], sid, "tree skipped:", repr(e), flush=True)
+                    continue
+                if ties:
+                    self.store.save_cup(league, s["name"], sid, ties)
+                    print(league, s["name"], sid, len(ties), "ties", flush=True)
+                time.sleep(self.pause)
+
     def league_standings(self, league: str) -> None:
         """Each season's table from the league site (Swehockey where the site has none): a closed season once, the season in progress
         on every run. A failed fetch is logged and tried again on the next refresh."""
@@ -591,6 +608,7 @@ class Importer:
         self.fix_grey_colours(league)
         self.refresh_summaries(league)
         self.series_tables(league)
+        self.import_cups(league)
         self.update_champions(league)
         self.fill_team_uuids(league)
         self.fill_row_clubs(league)

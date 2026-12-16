@@ -76,15 +76,19 @@ def test_race_is_the_chart_data_with_logo_routes(client):
     assert race["teams"]["A"] == {"name": "Alpha", "counts": [1, 2], "colour": "#123", "logo": "/logo/A"} and race["teams"]["B"]["counts"] == [0, 1]
 
 
-def test_a_leagues_landing_page_is_the_newest_seasons_standings_with_their_source(client):
-    http, store = client(ready=True, active_season="2025/2026", season_standings=[STANDING])
+def test_a_leagues_landing_page_is_its_cup_trees_then_one_table_per_group_of_the_newest_season_with_the_source(client):
+    cups = [{"series_id": 1, "series": "Slutspel Hockeyettan", "round": "Finals", "tie": "F1", "home": "A", "away": "B", "score": ""}]
+    http, store = client(ready=True, active_season="2025/2026", season_standings=[STANDING | {"grp": "Södra"}, STANDING | {"grp": "Norra"}], cup_rows=cups)
+    out = http.get("/hockeyettan/standings").json()
+    assert out["season"] == "2025/2026" and out["ready"] and out["source"] == "https://www.hockeyettan.se/tabeller/"
+    assert [(s["title"], "rounds" in s) for s in out["sections"]] == [("Slutspel Hockeyettan", True), ("Hockeyettan Norra", False), ("Hockeyettan Södra", False)]
+    assert out["sections"][1]["table"]["rows"][0][1] == {"text": "Skellefteå", "href": "/hockeyettan/team/SAIK"}
+    assert ("season_standings", ("hockeyettan", "2025/2026")) in store.calls and ("cup_rows", ("hockeyettan", "2025/2026")) in store.calls
+    http, _ = client(ready=True, active_season=None, newest_season="2024/2025", season_standings=[STANDING], cup_rows=[])  # no active season: the newest
     out = http.get("/shl/standings").json()
-    assert out["season"] == "2025/2026" and out["ready"] and out["standings"]["rows"][0][1] == {"text": "Skellefteå", "href": "/shl/team/SAIK"}
-    assert out["source"] == "https://www.shl.se/game-stats/standings/standings?count=25" and ("season_standings", ("shl", "2025/2026")) in store.calls
-    http, _ = client(ready=True, active_season=None, newest_season="2024/2025", season_standings=[STANDING])  # no active season: the newest
-    assert http.get("/hockeyettan/standings").json()["season"] == "2024/2025"
+    assert out["season"] == "2024/2025" and [s["title"] for s in out["sections"]] == ["SHL"]
     http, _ = client(ready=False, active_season=None, newest_season=None)
-    assert http.get("/shl/standings").json() == {"ready": False, "season": None, "standings": None, "source": "https://www.shl.se/game-stats/standings/standings?count=25"}
+    assert http.get("/shl/standings").json() == {"ready": False, "season": None, "sections": [], "source": "https://www.shl.se/game-stats/standings/standings?count=25"}
     sources = {k: api.STANDINGS_SOURCE[k] for k in api.LEAGUE_LABELS}  # every league has one
     assert sources["u19_sodra"].endswith("/Overview/21001") and sources["ndhl_norra"] == "https://ndhl.se/tabeller-resultat/"
 

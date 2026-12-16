@@ -1,7 +1,7 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import swehockey
-from models import GameRecord, Standing
+from models import CupTie, GameRecord, Standing
 from swehockey import GoalieMatcher, SweGoalie, SweSkater, TeamCodes
 
 row = lambda *cells: "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
@@ -184,3 +184,25 @@ def test_clubs_are_read_from_every_district_and_tagged_with_region_and_landskap(
     assert len(swe.asked) == 22 and swe.asked[0] == "/District/Blekinge"
     assert (clubs[0].name, clubs[0].region, clubs[0].landskap) == ("Jämshög Saints Hockeyclub", "Region Syd", "Blekinge")
     assert {c.region for c in clubs} == {"Region Syd", "Region Väst", "Region Öst", "Region Norr"}
+
+
+CUP = """<h2>Overview</h2><table><tr><td class="tdSubTitle">Bracket</td></tr></table><h2>Schedule and Results</h2>
+<tr><td colspan="5" class="tdSubTitle">Quarterfinals</td></tr>
+<tr><td class="tdHeader " colspan="2"><b>
+  Quarterfinal 1 (QF1)
+</b></td><td class="tdHeader" colspan="2"><i>
+  (Best of 5 games)
+</i></td></tr><tr><td class="tdOdd cupGameTeams" colspan="2">
+  <strong>Kalix HC</strong> - Falu IF</td><td class="tdOdd" style="padding-left: 8px;"><b>2 - 1</b></td><td class="tdOdd"> </td></tr>
+<tr><td class="tdOdd" colspan="2">a game row</td></tr>
+<tr><td colspan="5" class="tdSubTitle">Finals</td></tr>
+<tr><td class="tdHeader " colspan="2"><b> Final </b></td><td class="tdHeader" colspan="2"><i /></td></tr><tr><td class="tdNormal cupGameTeams" colspan="2">
+  Rk #1 in Hockeyettan Norra
+  -
+  Winner of QF1</td><td class="tdNormal"><b> </b></td><td class="tdNormal"> </td></tr>"""
+
+
+def test_cup_ties_reads_each_round_of_a_series_overviews_playoff_tree_with_teams_or_what_they_wait_for():
+    assert swehockey.cup_ties(CUP) == [CupTie("Quarterfinals", "Quarterfinal 1 (QF1)", "Kalix HC", "Falu IF", "2 - 1"),
+                                       CupTie("Finals", "Final", "Rk #1 in Hockeyettan Norra", "Winner of QF1", "")]
+    assert swehockey.cup_ties("<h2>Overview</h2><h2>Schedule and Results</h2><tr><td class=\"tdSubTitle\">Games</td></tr>") == []  # a series with a table has no tree

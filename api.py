@@ -14,7 +14,7 @@ from psycopg_pool import ConnectionPool
 import db
 from counts import GoalieBook, Race, SearchIndex, SkaterBook, Title
 from models import SWE_LEAGUES, Goalie, Skater
-from views import (LEAGUE_LABELS, NAMES, RACE_TITLE, STAGE, STAGE_LABELS, STANDINGS_SOURCE, TITLE_CAPTION, LeaderSpec, PlayerView, SeasonView, SeriesTree, TeamGames,
+from views import (LEAGUE_LABELS, NAMES, RACE_TITLE, STAGE, STAGE_LABELS, STANDINGS_SOURCE, TITLE_CAPTION, cup_sections, LeaderSpec, PlayerView, SeasonView, SeriesTree, TeamGames,
                    TeamView, league_stages, table, title_rows)
 
 POOL: ConnectionPool | None = None
@@ -109,8 +109,9 @@ def standings(league: str, s: db.Store = Depends(store)) -> dict:
     league = known(league)
     season = s.active_season(league) or s.newest_season(league)
     rows = s.season_standings(league, season) if season else []
-    return {"ready": bool(s.ready(league)), "season": season if rows else None, "source": STANDINGS_SOURCE[league],
-            "standings": SeasonView(league, season, rows, None).standings() if rows else None}
+    sections = cup_sections(s.cup_rows(league, season)) + [{"title": t, "table": tab} for t, tab in
+                                                          SeasonView(league, season, rows, None).group_tables(LEAGUE_LABELS[league])] if rows else []
+    return {"ready": bool(s.ready(league)), "season": season if rows else None, "source": STANDINGS_SOURCE[league], "sections": sections}
 
 
 @app.get("/{league}/titles")

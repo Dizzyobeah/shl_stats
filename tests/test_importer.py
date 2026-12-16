@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from importer import ChampionFinder, Importer, StatGaps, brand_colour, brand_colour_image, logo_colour, refresh_due, stages
-from models import LEAGUES, ClubInfo, Game, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
+from models import LEAGUES, ClubInfo, Game, CupTie, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
 from fakes import FakeHttp, Resp
 
@@ -750,7 +750,7 @@ class RecordingImporter(Importer):
         super().__init__(store, {}, FakeSwehockey(), pause=0, **kw)
         self.ran, self.fail = [], fail
         for step in ("discover_seasons", "discover_swehockey", "league_standings", "import_swe_league", "import_club_logos", "fetch_logos", "fix_grey_colours",
-                     "refresh_summaries", "series_tables", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
+                     "refresh_summaries", "series_tables", "import_cups", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
                      "import_clubs", "import_profiles", "import_game_logs"):
             setattr(self, step, (lambda name: lambda league: self._step(name, league))(step))
 
@@ -765,8 +765,8 @@ def test_import_league_runs_the_steps_of_a_site_league_then_marks_its_refresh():
     imp = RecordingImporter(store)
     imp.import_league("shl")
     assert [s for s, _ in imp.ran] == ["discover_seasons", "discover_swehockey", "league_standings", "import_club_logos", "fetch_logos", "fix_grey_colours",
-                                       "refresh_summaries", "series_tables", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games",
-                                       "import_team_stats", "import_clubs", "import_profiles", "import_game_logs"]
+                                       "refresh_summaries", "series_tables", "import_cups", "update_champions", "fill_team_uuids", "fill_row_clubs",
+                                       "import_games", "import_team_stats", "import_clubs", "import_profiles", "import_game_logs"]
     assert {l for _, l in imp.ran} == {"shl"} and store.states == {"refresh:shl": NOW}
 
 
@@ -977,3 +977,33 @@ def test_series_tables_are_only_asked_of_leagues_with_series_of_their_own():
     swe = TableSwe({})
     importer(store, swe).series_tables("shl")
     assert swe.asked == []
+
+
+class CupStore(TableStore):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.cups = []
+
+    def save_cup(self, league, season, series, ties):
+        self.cups.append((season, series, [t.tie for t in ties]))
+
+
+class CupSwe:
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def cup(self, series):
+        self.asked.append(series)
+        return self.pages.get(series, [])
+
+
+def test_import_cups_stores_the_playoff_and_play_out_trees_of_the_season_the_landing_page_shows():
+    menu = [(1, "HockeyAllsvenskan"), (2, "Slutspel HockeyAllsvenskan"), (3, "Play Out HockeyAllsvenskan")]
+    tree = [CupTie("Finals", "Final 1 (F1)", "A", "B", "")]
+    store = CupStore([ha_season("2025/2026", "closed", 1, 2), ha_season("2026/2027", "active", 1, 2)], menu=menu)
+    swe = CupSwe({2: tree, 3: tree})
+    importer(store, swe).import_cups("hockeyallsvenskan")
+    assert swe.asked == [2, 3] and store.cups == [("2026/2027", 2, ["Final 1 (F1)"]), ("2026/2027", 3, ["Final 1 (F1)"])]
+    store = CupStore([season("shl", state="active")])
+    importer(store, swe).import_cups("shl")  # a league with a site has no trees to read
+    assert store.cups == [] and swe.asked == [2, 3]

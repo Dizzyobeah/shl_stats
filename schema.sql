@@ -183,6 +183,13 @@ CREATE TABLE IF NOT EXISTS swe_series (
   league text NOT NULL, season text NOT NULL, series_id bigint NOT NULL, name text NOT NULL, position bigint NOT NULL,
   PRIMARY KEY (league, season, series_id)
 );
+-- The playoff tree of a series (a playoff or play-out): one row per tie, in the order of the page (models.CupTie).
+CREATE TABLE IF NOT EXISTS swe_cup (
+  league text NOT NULL, season text NOT NULL, series_id bigint NOT NULL, position bigint NOT NULL,
+  round text NOT NULL, tie text NOT NULL, home text NOT NULL, away text NOT NULL, score text NOT NULL,
+  PRIMARY KEY (league, season, series_id, position),
+  FOREIGN KEY (league, season) REFERENCES season(league, name)
+);
 -- What the importer has fetched completely for a closed season's stage ('stats' or 'games'; 'champion' on the playoffs).
 -- The table of a series read as a stage of its own (a qualifier's table, models.extra_series); the playoffs' and regular season's tables are standing.
 CREATE TABLE IF NOT EXISTS swe_table (

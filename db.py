@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from counts import TeamAsset
-from models import ClubInfo, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import ClubInfo, CupTie, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def connect() -> psycopg.Connection:
@@ -189,6 +189,20 @@ class Store:
                 self.conn.execute("""INSERT INTO swe_table (league, season, series_id, rank, team, gp, w, otw, l, otl, gf, ga, pts)
                                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                                   (league, season, series, r.rank, r.team, r.gp, r.w, r.otw, r.l, r.otl, r.gf, r.ga, r.pts))
+
+    def save_cup(self, league: str, season: str, series: int, ties: list[CupTie]) -> None:
+        """Replace one series' playoff tree."""
+        with self.conn.transaction():
+            self.conn.execute("DELETE FROM swe_cup WHERE league = %s AND season = %s AND series_id = %s", (league, season, series))
+            for i, t in enumerate(ties):
+                self.conn.execute("""INSERT INTO swe_cup (league, season, series_id, position, round, tie, home, away, score)
+                                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (league, season, series, i, t.round, t.tie, t.home, t.away, t.score))
+
+    def cup_rows(self, league: str, season: str) -> list[dict]:
+        """A season's playoff trees, each tie with the name of its series, in page order."""
+        return self._q("""SELECT c.series_id, s.name AS series, c.round, c.tie, c.home, c.away, c.score FROM swe_cup c
+                          JOIN swe_series s USING (league, season, series_id) WHERE c.league = %s AND c.season = %s
+                          ORDER BY s.position, c.position""", (league, season))
 
     def has_swe_table(self, league: str, season: str, series: int) -> bool:
         return bool(self._one("SELECT 1 FROM swe_table WHERE league = %s AND season = %s AND series_id = %s LIMIT 1", (league, season, series)))

@@ -87,7 +87,9 @@ class Swehockey:
     def league_seasons(self, league: SweLeague, skip: set[str] = frozenset()) -> dict[str, dict]:
         """The same for a Swehockey-only league, keeping only the seasons that have a regular-season series by its name rule.
         ponytail: leagues that share a competition (the two groups) each read its season pages again."""
-        return {k: v for k, v in self._seasons(league.entry, league.series, skip).items() if v["regular"]}
+        last = int(league.until[:4]) if league.until else None  # 'until' is the last season read (by its first year)
+        return {k: v for k, v in self._seasons(league.entry, league.series, skip).items()
+                if v["regular"] and (last is None or int(k[:4]) <= last)}
 
     def _seasons(self, entry: str, pick, skip: set[str]) -> dict[str, dict]:
         out = {}

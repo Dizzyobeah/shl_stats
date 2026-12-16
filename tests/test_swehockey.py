@@ -138,6 +138,27 @@ def test_league_seasons_reads_each_seasons_series_menu_and_keeps_seasons_with_a_
     assert "/ScheduleAndResults/Overview/20958" in s.fetched and s.fetched.count("/ScheduleAndResults/Overview/20958") == 1
 
 
+def test_league_seasons_stops_a_league_at_its_until_season():
+    from models import SWE_LEAGUES
+
+    def menu(*options):
+        return "<select>" + "".join(f'<option value="{v}">{t}</option>' for v, t in options) + "</select>"
+
+    class Pages(swehockey.Swehockey):
+        pages = {
+            "/ScheduleAndResults/Overview/21043": menu(("/ScheduleAndResults/Overview/21043", "2023-24"), ("/ScheduleAndResults/Overview/20000", "2022-23")) + menu(
+                ("0", "-- select --"), ("/ScheduleAndResults/Overview/21043", "Hockeyettan Norra")),
+            "/ScheduleAndResults/Overview/20000": menu(("/ScheduleAndResults/Overview/20000", "2022-23")) + menu(
+                ("0", "-- select --"), ("/ScheduleAndResults/Overview/20000", "Hockeyettan Norra")),
+        }
+
+        def get(self, path):
+            return self.pages[path]
+
+    found = Pages(delay=0).league_seasons(SWE_LEAGUES["hockeyettan_norra"])
+    assert list(found) == ["2022/2023"]  # the 2023/24 season belongs to the merged Hockeyettan league
+
+
 DISTRICT = """<div class="row"><div class="col-4"><a href="/District/Blekinge/KarlskronaHK/ScheduleAndResults/Schedule/21041">
 <figure style="min-height:100px"><img class="figure-img" style="max-width:150px" src="https://blob.api.swehockey.net/blob/a8aedf24.png" />
 <figcaption class="figure-caption">

@@ -92,9 +92,10 @@ SITE_STAGES = ("regular", "playoffs")  # the stages the league site serves; any 
 def stages(season: dict, extra: dict[str, list[int]] | None = None) -> Iterator[tuple[str, str | None, str, list[int]]]:
     """A season's stages as (stage, league-site id, state, Swehockey series ids): the regular season and the playoffs, then each
     series in `extra` (a Swehockey-only league's series read as stages of their own, see models.extra_series)."""
-    yield "regular", season["ssgt"], season["state"], _one(season["swe_regular"])
+    extra = dict(extra or {})
+    yield "regular", season["ssgt"], season["state"], _one(season["swe_regular"]) + extra.pop("regular", [])  # a merged league's second group
     yield "playoffs", season["playoff_ssgt"], season["playoff_state"] or season["state"], _one(season["swe_playoff"])
-    for stage, ids in (extra or {}).items():
+    for stage, ids in extra.items():
         yield stage, None, season["state"], ids
 
 

@@ -18,7 +18,8 @@ STAGE_LABELS = {"regular": "Regular season", "playoffs": "Playoffs"} | {k: SERIE
 
 def league_stages(league: str) -> list[str]:
     """The stages a league has stats for: the regular season, the playoffs and the series a Swehockey-only league reads as stages."""
-    return ["regular", "playoffs"] + list(SWE_LEAGUES[league].extra_kinds if league in SWE_LEAGUES else ())
+    extra = SWE_LEAGUES[league].extra_kinds if league in SWE_LEAGUES else ()
+    return ["regular", "playoffs"] + [k for k in extra if k != "regular"]
 
 
 RACE_TITLE = {"shl": "Elitserien/SHL, 1975/76 → now", "sdhl": "SDHL (Riksserien until 2016), 2011/12 → now"} | {k: lg.heading for k, lg in SWE_LEAGUES.items()}

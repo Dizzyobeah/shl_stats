@@ -225,6 +225,7 @@ def test_every_league_has_a_menu_label_and_its_own_stages():
     assert LEAGUE_LABELS["shl"] == "SHL" and LEAGUE_LABELS["hockeyallsvenskan"] == "HockeyAllsvenskan" and set(LEAGUE_LABELS) == {"shl", "sdhl"} | set(SWE_LEAGUES)
     assert league_stages("shl") == ["regular", "playoffs"]
     assert league_stages("hockeyallsvenskan") == ["regular", "playoffs", "final", "direktkval", "direktkval_playoff", "playout", "qualification"]
+    assert league_stages("hockeyettan") == ["regular", "playoffs", "playout"]  # the second regular group is part of the regular season, not a stage of its own
     assert all(s in STAGE_LABELS for k in LEAGUE_LABELS for s in league_stages(k)) and STAGE_LABELS["regular"] == "Regular season"
 
 

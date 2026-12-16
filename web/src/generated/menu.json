@@ -113,6 +113,28 @@
       ]
     },
     {
+      "key": "hockeyettan",
+      "label": "Hockeyettan",
+      "series_menu": true,
+      "titles": [
+        "winners"
+      ],
+      "stages": [
+        {
+          "key": "regular",
+          "label": "Regular season"
+        },
+        {
+          "key": "playoffs",
+          "label": "Playoffs"
+        },
+        {
+          "key": "playout",
+          "label": "Play out"
+        }
+      ]
+    },
+    {
       "key": "ndhl_norra",
       "label": "NDHL Norra",
       "series_menu": true,

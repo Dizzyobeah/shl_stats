@@ -592,6 +592,12 @@ def swe_season(name, state="closed", regular=1, **kw):
     return {"league": "ndhl_norra", "name": name, "ssgt": None, "state": state, "playoff_ssgt": None, "playoff_state": None, "swe_regular": regular, "swe_playoff": None, **kw}
 
 
+def test_a_second_regular_series_joins_the_regular_season_stage():
+    s = swe_season("2023/2024", "closed", 21043)
+    assert list(stages(s, {"regular": [21044], "playout": [22424]})) == [
+        ("regular", None, "closed", [21043, 21044]), ("playoffs", None, "closed", []), ("playout", None, "closed", [22424])]
+
+
 def test_a_swehockey_only_league_adds_its_seasons_with_the_newest_active_and_loads_their_standings():
     store = SweLeagueStore([])
     swe = LeagueSeasonsSwe({"2026/2027": {"regular": 20958, "playoff": None, "series": [(20958, "NDHL Norra")]}, "2025/2026": {"regular": 19820, "playoff": None, "series": []}})
@@ -778,11 +784,11 @@ def test_worker_queues_only_the_leagues_whose_refresh_is_due_and_looks_once_an_h
     clock = [NOW]
     w = Worker(RecordingImporter(store), "w1", now=lambda: clock[0])
     w.schedule()
-    assert [j["league"] for j in store.jobs] == ["sdhl", "hockeyallsvenskan", "hockeyettan_norra", "hockeyettan_sodra", "ndhl_norra", "ndhl_sodra",
+    assert [j["league"] for j in store.jobs] == ["sdhl", "hockeyallsvenskan", "hockeyettan_norra", "hockeyettan_sodra", "hockeyettan", "ndhl_norra", "ndhl_sodra",
                                                  "u19_norra", "u19_sodra"]  # SHL refreshed 2 hours ago: not due; the others never were
     clock[0] = NOW + timedelta(minutes=30)
     w.schedule()
-    assert len(store.jobs) == 8  # not looked at again within the hour
+    assert len(store.jobs) == 9  # not looked at again within the hour
 
 
 def test_worker_runs_one_queued_league_and_marks_the_job_done_or_failed_without_stopping():

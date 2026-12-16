@@ -195,7 +195,7 @@ def test_swehockey_only_leagues_pick_their_regular_season_series_by_name():
 
 def test_every_league_has_a_label_and_a_title_for_the_pages():
     from models import SWE_LEAGUES
-    assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 7
+    assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 8
     assert all(k == lg.key and lg.title and lg.entry.startswith("/ScheduleAndResults/") for k, lg in SWE_LEAGUES.items())
 
 
@@ -217,6 +217,24 @@ def test_hockeyallsvenskan_playoffs_are_found_under_every_name_the_menu_has_had(
     assert pick(["HockeyAllsvenskan", "Playoff till Kvalserien", "Kval till HockeyAllsvenskan"]) ["playoff"] == 2
     assert pick(["HockeyAllsvenskan", "Kval till HockeyAllsvenskan"])["playoff"] is None  # 2005/06 had no playoff
     assert pick(["HockeyAllsvenskan", "Slutspel HockeyAllsvenskan"])["series"] == [(1, "HockeyAllsvenskan"), (2, "Slutspel HockeyAllsvenskan")]
+
+
+def test_hockeyettan_slutspel_is_its_playoffs_and_play_out_its_play_out():
+    from models import series_kind
+    assert series_kind("Slutspel Hockeyettan") == "playoff"
+    assert series_kind("Play Out Hockeyettan") == "playout"
+
+
+def test_merged_hockeyettan_takes_norra_and_sodra_as_its_regular_season_and_slutspel_as_playoffs():
+    from models import SWE_LEAGUES, series_kind
+    merged = SWE_LEAGUES["hockeyettan"]
+    assert merged.title.startswith("Hockeyettan")
+    menu = [(f"/ScheduleAndResults/Overview/{i}", n) for i, n in enumerate(
+        ["Hockeyettan Norra", "Hockeyettan Södra", "Play Out Hockeyettan", "Slutspel Hockeyettan"], 21043)]
+    assert merged.series(menu)["playoff"] == 21046
+    assert merged.regular.match("Hockeyettan Norra") and series_kind("Hockeyettan Södra") == "regular"  # Södra: read as a second regular series
+    assert "playout" in merged.extra_kinds and "regular" in merged.extra_kinds
+    assert merged.since == "2023/24" and SWE_LEAGUES["hockeyettan_norra"].until == "2022/23"
 
 
 def test_series_kind_names_what_every_series_of_the_menu_is():

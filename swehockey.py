@@ -11,7 +11,7 @@ from typing import Callable
 
 import requests
 
-from models import REGIONS, DistrictClub, Game, GameRecord, Standing, SweLeague, extra_series, pick_series
+from models import REGIONS, CupTie, DistrictClub, Game, GameRecord, Standing, SweLeague, extra_series, pick_series
 from playoff import Playoff
 
 BASE = "https://stats.swehockey.se"
@@ -106,6 +106,9 @@ class Swehockey:
 
     def standings(self, series: int) -> list[Standing]:
         return standings(self.get(f"/ScheduleAndResults/Standings/{series}"))
+
+    def cup(self, series: int) -> list[CupTie]:
+        return cup_ties(self.get(f"/ScheduleAndResults/Overview/{series}"))
 
     def final(self, series: int) -> tuple[str, str] | None:
         return final(self.get(f"/ScheduleAndResults/Overview/{series}"))
@@ -308,6 +311,21 @@ def schedule(page: str) -> list[GameRecord]:
         tail = cells[i + 2:][:-1 if grouped else None]  # period scores, attendance, venue
         out.append(GameRecord(f"swe:{game_id[1]}", date, home_name=home.strip(), away_name=away.strip(), home_goals=int(score[1]),
                               away_goals=int(score[2]), venue=(tail[-1] or None) if tail else None, attendance=next((int(c) for c in tail if c.isdigit()), None)))
+    return out
+
+
+def cup_ties(page: str) -> list[CupTie]:
+    """The playoff tree of a series' overview page, read from its 'Schedule and Results' part: each tie under its round's heading, earliest round
+    first, with 'home - away' (a team, or what it waits for) and the series score ('' until played). A series with a table has no ties."""
+    out, rnd = [], ""
+    tie = (r'<td class="tdHeader\s*"[^>]*>\s*<b>(.*?)</b></td>\s*<td class="tdHeader"[^>]*>(?:<i\s*/>|<i>.*?</i>)</td></tr>\s*'
+           r'<tr><td class="td\w+ cupGameTeams"[^>]*>(.*?)</td>\s*<td[^>]*><b>(.*?)</b></td>')
+    for m in re.finditer(rf'<td[^>]*class="tdSubTitle"[^>]*>(.*?)</td>|{tie}', page.partition("<h2>Schedule and Results</h2>")[2], re.S):
+        if m[1] is not None:
+            rnd = _text(m[1])
+        else:
+            home, _, away = _text(m[3]).partition(" - ")
+            out.append(CupTie(rnd, _text(m[2]), home, away, _text(m[4])))
     return out
 
 

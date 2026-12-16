@@ -42,7 +42,9 @@ export type Team = {
 export type SeriesSeason = { season: string; series: { name: string; url: string; kind: string; read: string | null }[] };
 export type SeasonStage = { stage: string; label: string; players: Table | null; goalies: Table | null };
 export type Season = { name: string; champion_line: string; standings: Table; series: SeriesSeason[] | null; stages: SeasonStage[] | null };
-export type Standings = { ready: boolean; season: string | null; source: string; standings: Table | null };
+export type CupTie = { tie: string; home: string; away: string; score: string };
+export type Section = { title: string; table?: Table; rounds?: { name: string; ties: CupTie[] }[] };
+export type Standings = { ready: boolean; season: string | null; source: string; sections: Section[] };
 export type Series = { title: string; tree: SeriesSeason[] };
 
 export type Games = {

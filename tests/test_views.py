@@ -5,7 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title, fallback_colour
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
-from views import LEAGUE_LABELS, STAGE_LABELS, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, SeriesTree, club_page_url, league_stages, rate, table, title_rows, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView
+from views import LEAGUE_LABELS, STAGE_LABELS, GoalieGames, cup_sections, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, SeriesTree, club_page_url, league_stages, rate, table, title_rows, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView
 
 
 def test_table_is_columns_and_rows_with_numbers_kept_blanks_as_none_and_link_cells():
@@ -263,3 +263,19 @@ def test_a_season_page_with_groups_ranks_each_group_and_names_it():
     assert out["columns"][1] == "Group" and [r[1] for r in out["rows"]] == ["Norra", "Södra"]  # groups in name order, each with its own ranks
     plain = SeasonView("shl", "2025/2026", [{**rows[0], "grp": ""}], None).standings()
     assert "Group" not in plain["columns"]
+
+
+def test_group_tables_gives_each_group_its_own_titled_table_and_cup_sections_put_playoffs_first_latest_round_on_top():
+    row = lambda team, grp, rank: {"rank": rank, "team_id": team, "team_name": team, "grp": grp, "gp": 1, "w": 1, "otw": 0, "l": 0, "otl": 0, "gf": 2, "ga": 1, "pts": 3}
+    view = SeasonView("hockeyettan", "2026/2027", [row("B", "Södra", 1), row("A", "Norra", 1), row("C", "Norra", 2)], None)
+    tables = view.group_tables("Hockeyettan")
+    assert [t for t, _ in tables] == ["Hockeyettan Norra", "Hockeyettan Södra"] and "Group" not in tables[0][1]["columns"]
+    assert [r[0] for r in tables[0][1]["rows"]] == [1, 2]
+    assert SeasonView("shl", "2026/2027", [row("A", "", 1)], None).group_tables("SHL")[0][0] == "SHL"
+    cup = lambda sid, series, rnd, tie: {"series_id": sid, "series": series, "round": rnd, "tie": tie, "home": "A", "away": "B", "score": ""}
+    rows = [cup(2, "Play Out Hockeyettan", "Finals", "PO 1"), cup(1, "Slutspel Hockeyettan", "Quarterfinals", "QF1"),
+            cup(1, "Slutspel Hockeyettan", "Quarterfinals", "QF2"), cup(1, "Slutspel Hockeyettan", "Finals", "F1")]
+    out = cup_sections(rows)
+    assert [s["title"] for s in out] == ["Slutspel Hockeyettan", "Play Out Hockeyettan"]
+    assert [(r["name"], [t["tie"] for t in r["ties"]]) for r in out[0]["rounds"]] == [("Finals", ["F1"]), ("Quarterfinals", ["QF1", "QF2"])]
+    assert out[0]["rounds"][0]["ties"][0] == {"tie": "F1", "home": "A", "away": "B", "score": ""}

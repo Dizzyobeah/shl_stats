@@ -347,20 +347,40 @@ def _gaa(r: dict) -> int | None:
     return rate(round(100 * 3600 * r["ga"] / r["mip_seconds"])) if r.get("mip_seconds") and r.get("ga") is not None else None
 
 
+CUP_ORDER = {"playoff": 0, "playout": 1}  # a landing page lists the playoffs, then the play-out
+
+
+def cup_sections(rows: list[dict]) -> list[dict]:
+    """The playoff trees of a season (Store.cup_rows) as page sections, one per series: the playoffs first, then the play-out; each tree's latest
+    round on top, as on the leagues' own pages."""
+    series: dict[int, dict] = {}
+    for r in rows:
+        sec = series.setdefault(r["series_id"], {"title": r["series"], "rounds": {}})
+        sec["rounds"].setdefault(r["round"], []).append({k: r[k] for k in ("tie", "home", "away", "score")})
+    ordered = sorted(series.values(), key=lambda s: CUP_ORDER.get(series_kind(s["title"]), len(CUP_ORDER)))
+    return [{"title": s["title"], "rounds": [{"name": n, "ties": t} for n, t in reversed(s["rounds"].items())]} for s in ordered]
+
+
 class SeasonView:
     """A season's page: the standings (each club linked to its page) and the SM champion."""
 
     def __init__(self, league: str, season: str, standings: list[dict], champion: tuple[str, str] | None) -> None:
         self.league, self.season, self.standings_rows, self.champion = league, season, standings, champion
 
-    def standings(self) -> dict:
-        """The table; a merged league's season (rows with a group) also shows the Group, each group ranked on its own."""
+    def standings(self, grouped: bool | None = None) -> dict:
+        """The table; a merged league's season (rows with a group) also shows the Group, each group ranked on its own (`grouped=False`: not)."""
         rows = sorted(self.standings_rows, key=lambda r: (r.get("grp", ""), r["rank"]))
-        grouped = any(r.get("grp") for r in rows)
+        grouped = any(r.get("grp") for r in rows) if grouped is None else grouped
         columns = ["Rank", *(["Group"] if grouped else []), "Team", "GP", "W", "OTW", "L", "OTL", "GF", "GA", "Pts"]
         df = pd.DataFrame([{"Rank": r["rank"], "Group": r.get("grp", ""), "Team": r["team_name"], "GP": r["gp"], "W": r["w"], "OTW": r["otw"],
                             "L": r["l"], "OTL": r["otl"], "GF": r["gf"], "GA": r["ga"], "Pts": r["pts"]} for r in rows], columns=columns)
         return table(df, {"Team": [team_link(self.league, r["team_id"]) for r in rows]})
+
+    def group_tables(self, label: str) -> list[tuple[str, dict]]:
+        """One titled table per group ('Hockeyettan Norra'), each ranked on its own; a league without groups has the one table, titled `label`."""
+        groups = sorted({r.get("grp", "") for r in self.standings_rows})
+        return [(f"{label} {g}" if g else label, SeasonView(self.league, self.season, [r for r in self.standings_rows if r.get("grp", "") == g], None)
+                 .standings(grouped=False)) for g in groups]
 
     def champion_line(self) -> str:
         if self.champion:

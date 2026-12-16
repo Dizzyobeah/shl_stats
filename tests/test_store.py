@@ -3,7 +3,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import TeamAsset
 from db import Store
 from fakes import FakeConn
-from models import GameRecord, Goalie, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import CupTie, GameRecord, Goalie, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def test_replace_stats_deletes_then_inserts_each_row_in_one_transaction():
@@ -180,3 +180,12 @@ def test_rosters_are_every_season_of_a_club_in_two_queries():
     assert out == {"2025/2026": ([{"season": "2025/2026", "player_name": "Ann"}], [{"season": "2025/2026", "player_name": "Gus"}]),
                    "2024/2025": ([{"season": "2024/2025", "player_name": "Bob"}], [])}
     assert len(conn.sql) == 2 and all(p == ("shl", "c1") for _, p in conn.sql) and all("stage = 'regular'" in s for s, _ in conn.sql)
+
+
+def test_save_cup_replaces_a_series_tree_and_cup_rows_name_each_series():
+    conn = FakeConn({"FROM swe_cup": [{"series_id": 7, "series": "Slutspel", "round": "Finals", "tie": "F1", "home": "A", "away": "B", "score": ""}]})
+    store = Store(conn)
+    store.save_cup("hockeyettan", "2026/2027", 7, [CupTie("Finals", "F1", "A", "B", "")])
+    assert "DELETE FROM swe_cup" in conn.sql[0][0] and conn.sql[0][1] == ("hockeyettan", "2026/2027", 7)
+    assert "INSERT INTO swe_cup" in conn.sql[1][0] and conn.sql[1][1] == ("hockeyettan", "2026/2027", 7, 0, "Finals", "F1", "A", "B", "")
+    assert store.cup_rows("hockeyettan", "2026/2027")[0]["series"] == "Slutspel"

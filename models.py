@@ -156,6 +156,17 @@ SWE_LEAGUES = {lg.key: lg for lg in (
 
 
 @dataclass(frozen=True)
+class CupTie:
+    """One tie of a series' playoff tree (Swehockey's overview): its round, name, the two sides (a team, or what the side waits for, 'Rk #7 in
+    Hockeyettan Södra') and the series score once played ('2 - 1')."""
+    round: str
+    tie: str
+    home: str
+    away: str
+    score: str
+
+
+@dataclass(frozen=True)
 class Game:
     """One played game; the shape both shl.se's games module and Swehockey's pages are turned into."""
     date: str

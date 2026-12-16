@@ -39,7 +39,8 @@ export type Team = {
 };
 
 export type SeriesSeason = { season: string; series: { name: string; url: string; kind: string; read: string | null }[] };
-export type Season = { name: string; champion_line: string; standings: Table; series: SeriesSeason[] | null };
+export type SeasonStage = { stage: string; label: string; players: Table | null; goalies: Table | null };
+export type Season = { name: string; champion_line: string; standings: Table; series: SeriesSeason[] | null; stages: SeasonStage[] | null };
 export type Series = { title: string; tree: SeriesSeason[] };
 
 export type Games = {

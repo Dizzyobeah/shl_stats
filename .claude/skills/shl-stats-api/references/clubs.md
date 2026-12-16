@@ -5,7 +5,7 @@ one `<figure>` per club, an `<img src="https://blob.api.swehockey.net/blob/<uuid
 (the link beside it goes to the club's schedule, `/District/<slug>/<Club>/ScheduleAndResults/...`). The names are short (`Piteå`, `Visby Roma`, `Troja/Ljungby`),
 not the full names of the league tables (`Piteå HC`), so a name matches a table's name by being contained in it (`counts.TeamMatcher`).
 The app uses these pages for logos: `Swehockey.clubs()` reads all 22 (`models.REGIONS` holds region → landskap → slug), `Importer.import_club_logos`
-sets `team.logo_url` for Swehockey-only clubs that have none, and `fetch_logos` downloads them (PNG: grey bar colour, no brand colour).
+sets `team.logo_url` for Swehockey-only clubs that have none, and `fetch_logos` downloads them (PNG: the bar colour is read from the pixels; no logo: a colour from the club's id).
 
 ## Region Syd
 

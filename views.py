@@ -272,10 +272,9 @@ class LeaderSpec:
 
 
 def title_rows(board: list[Title], assets: dict[str, TeamAsset]) -> list[dict]:
-    """The titles board for the chart: each team's count and seasons with its bar colour (grey if unknown) and logo route."""
-    grey = TeamAsset("#888", None)
-    return [{"team_id": t.team_id, "name": t.name, "titles": t.titles, "seasons": t.seasons, "colour": (assets.get(t.team_id) or grey).colour,
-             "logo": (assets.get(t.team_id) or grey).logo} for t in board]
+    """The titles board for the chart: each team's count and seasons with its bar colour (its fallback colour if unknown) and logo route."""
+    return [{"team_id": t.team_id, "name": t.name, "titles": t.titles, "seasons": t.seasons, "colour": a.colour, "logo": a.logo}
+            for t in board for a in [assets.get(t.team_id) or TeamAsset.fallback(t.team_id)]]
 
 
 def club_page_url(league: str, team_uuid: str, owner_instance_id: str) -> str:

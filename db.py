@@ -200,6 +200,14 @@ class Store:
         return self._q("""SELECT DISTINCT t.team_id, t.logo_url FROM team t JOIN standing s USING (team_id)
                           WHERE s.league = %s AND t.logo IS NULL AND t.logo_url IS NOT NULL""", (league,))
 
+    def grey_colours(self, league: str) -> list[dict]:
+        """The league's clubs still on the default grey, with their stored logo (if any)."""
+        return self._q("""SELECT DISTINCT t.team_id, t.logo, t.logo_mime FROM team t JOIN standing s USING (team_id)
+                          WHERE s.league = %s AND t.colour = '#7a869a'""", (league,))
+
+    def save_colour(self, team_id: str, colour: str) -> None:
+        self.conn.execute("UPDATE team SET colour=%s WHERE team_id=%s", (colour, team_id))
+
     def swe_teams_without_logo(self, league: str) -> dict[str, str]:
         """{team_id: latest name} of a league's clubs that have no logo url yet (the Swehockey-only leagues' clubs)."""
         rows = self._q("""SELECT DISTINCT ON (s.team_id) s.team_id, s.team_name FROM standing s JOIN team t USING (team_id)

@@ -61,7 +61,7 @@ def test_leader_table_has_a_portrait_column_and_no_profile_column():
     df = SkaterTable([ann], league="shl", photos={"u1": "http://p/1.png"}).frame()
     assert list(df.columns)[:3] == ["Rank", "Foto", "Spelare"] and "Profil" not in df.columns and df.loc[0, "Spelare"] == "Ann"
     assert df.loc[0, "Foto"] == "http://p/1.png"
-    assert "Foto" not in SkaterTable([ann]).frame().columns
+    assert "Foto" not in SkaterTable([ann]).frame().columns  # a player's own page has no league, so no photo column
 
 
 def test_leader_json_links_each_name_to_its_player_page():

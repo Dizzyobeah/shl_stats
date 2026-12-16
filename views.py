@@ -87,7 +87,7 @@ class CareerTable:
 
     def frame(self) -> pd.DataFrame:
         df = pd.DataFrame({head: [get(c) for c in self.careers] for head, get in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
-        if self.league:  # a portrait for each player that has one
+        if self.league:  # a leaders table: every league has the column, blank where a player has no portrait
             df.insert(1, "Foto", [self.photos.get(c.uuid, "") for c in self.careers])
         return whole(df)
 

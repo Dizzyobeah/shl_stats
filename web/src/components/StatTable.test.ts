@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellClass, columnWidths, sortKey, sortRows } from "./StatTable";
+import { columnWidths, plainText, sortKey, sortRows, stickColumn } from "./StatTable";
 import type { Cell } from "@/lib/types";
 
 const rows: Cell[][] = [
@@ -28,16 +28,22 @@ describe("StatTable sorting", () => {
   });
 });
 
-describe("StatTable alignment", () => {
-  it("right-aligns numbers, except in a left-aligned table (the standings), and keeps the name column sticky", () => {
-    expect(cellClass(2, 1, true)).toBe("n");
-    expect(cellClass(2, 1, true, true)).toBeUndefined();
-    expect(cellClass(1, 1, false, true)).toBe("stick");
+describe("StatTable columns", () => {
+  it("gives the same width to the same kind of column in every league: names, text, photo, numbers", () => {
+    expect(columnWidths(["Rank", "Foto", "Spelare", "LAG", "GP"])).toEqual([72, 52, 220, 260, 72]);
+    expect(columnWidths(["Rank", "Team", "GP"])).toEqual([72, 220, 72]);
+    expect(columnWidths(["Säsong", "Serie", "GP"])).toEqual([120, 260, 72]);  // a season and a series fit in their columns
+  });
+  it("sticks the name column, else the first link column", () => {
+    expect(stickColumn({ columns: ["Rank", "Spelare"], rows: [[1, "Ann"]] })).toBe(1);
+    expect(stickColumn({ columns: ["Rank", "X"], rows: [[1, { text: "a", href: "/x" }]] })).toBe(1);
   });
 });
 
-describe("StatTable fixed columns", () => {
-  it("gives every column but the name column the same width, so two tables line up", () => {
-    expect(columnWidths(4, 1)).toEqual([72, null, 72, 72]);
+describe("StatTable cell text", () => {
+  it("gives the whole text of a cell for its tooltip, a club list joined", () => {
+    expect(plainText([{ text: "Piteå HC" }, { text: "Kalix HC" }])).toBe("Piteå HC, Kalix HC");
+    expect(plainText(null)).toBe("");
+    expect(plainText(42)).toBe("42");
   });
 });

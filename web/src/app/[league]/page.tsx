@@ -34,7 +34,7 @@ function Block({ sec }: { sec: Section }) {
   return (
     <section>
       <h2>{sec.title}</h2>
-      {sec.table && <StatTable table={sec.table} left />}
+      {sec.table && <StatTable table={sec.table} />}
       {sec.rounds?.map((r) => (
         <div key={r.name}>
           <h3>{r.name}</h3>

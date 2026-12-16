@@ -42,31 +42,40 @@ function Value({ cell, column }: { cell: Cell; column: string }) {
   return <>{cell === null ? "" : String(cell)}</>;
 }
 
-// The classes of a cell: the name column sticks on a phone; numbers are right-aligned unless the table is `left` (the standings).
-export const cellClass = (i: number, stick: number, numeric: boolean, left = false) =>
-  [i === stick && "stick", numeric && !left && "n"].filter(Boolean).join(" ") || undefined;
+// One look for every table: fixed columns (the same width for the same kind of column in every league), every cell left-aligned, rows of
+// one height. A name column takes the wide width; text columns (club lists, rounds) a bit less; the photo column is narrow; numbers are 72px.
+export const WIDTH = { name: 220, text: 260, date: 120, photo: 52, number: 72 };
+const NAME = ["Spelare", "Team"], DATE = ["Säsong", "Datum"], TEXT = ["LAG", "Lag", "Serie", "Match", "Tie", "Home", "Away", "Result", "Hemma", "Borta", "Motstånd", "Arena"];
 
-// A `left` table (the standings) has fixed column widths, so the tables of one page (Norra, Södra) line up column for column: every column the
-// same width except the name column, which takes the rest (a phone scrolls sideways past the table's minimum width).
-export const NUM_WIDTH = 72, NAME_MIN = 220;
-export const columnWidths = (columns: number, stick: number): (number | null)[] => Array.from({ length: columns }, (_, i) => (i === stick ? null : NUM_WIDTH));
+export const columnWidths = (columns: string[]): number[] =>
+  columns.map((c) => (NAME.includes(c) ? WIDTH.name : DATE.includes(c) ? WIDTH.date : TEXT.includes(c) ? WIDTH.text : c === "Foto" ? WIDTH.photo : WIDTH.number));
 
-export function StatTable({ table, left = false }: { table: Table; left?: boolean }) {
+// The name column sticks on a phone: the name column, else the first link column.
+export const stickColumn = (table: Table): number => {
+  const name = table.columns.findIndex((c) => NAME.includes(c));
+  return name >= 0 ? name : table.columns.findIndex((_, i) => table.rows.some((r) => isLink(r[i])));
+};
+
+// The text of a cell, for its tooltip: a long club list is cut to the column, the whole list is on hover.
+export const plainText = (c: Cell): string =>
+  c === null ? "" : Array.isArray(c) ? c.map((l) => l.text).join(", ") : isLink(c) ? c.text : String(c);
+
+export function StatTable({ table }: { table: Table }) {
   const [sort, setSort] = useState<{ col: number; desc: boolean } | null>(null);
   const rows = useMemo(() => (sort ? sortRows(table.rows, sort.col, sort.desc) : table.rows), [table.rows, sort]);
   const click = (col: number) => setSort((s) => ({ col, desc: s?.col === col ? !s.desc : true }));
   if (!table.rows.length) return null;
-  // the name column (the first that links a player or team; old players have no link) stays in view while a phone scrolls sideways
-  const stick = table.columns.findIndex((_, i) => table.rows.some((r) => isLink(r[i])));
-  const cls = (i: number, n = false) => cellClass(i, stick, n, left);
+  const stick = stickColumn(table);
+  const widths = columnWidths(table.columns);
+  const minWidth = widths.reduce((a, b) => a + b, 0);
   return (
-    <div className={left ? "table fixed" : "table"}>
-      <table style={left ? { minWidth: NAME_MIN + NUM_WIDTH * (table.columns.length - 1) } : undefined}>
-        {left && <colgroup>{columnWidths(table.columns.length, stick).map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>}
+    <div className="table fixed">
+      <table style={{ minWidth }}>
+        <colgroup>{widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
         <thead>
           <tr>
             {table.columns.map((h, i) => (
-              <th key={h} className={cls(i)} aria-sort={sort?.col === i ? (sort.desc ? "descending" : "ascending") : undefined}>
+              <th key={h} className={i === stick ? "stick" : undefined} aria-sort={sort?.col === i ? (sort.desc ? "descending" : "ascending") : undefined}>
                 <button type="button" onClick={() => click(i)}>{h}</button>
               </th>
             ))}
@@ -76,7 +85,7 @@ export function StatTable({ table, left = false }: { table: Table; left?: boolea
           {rows.map((row, r) => (
             <tr key={r}>
               {row.map((cell, i) => (
-                <td key={i} className={cls(i, typeof cell === "number")}>
+                <td key={i} className={i === stick ? "stick" : undefined} title={plainText(cell)}>
                   <Value cell={cell} column={table.columns[i]} />
                 </td>
               ))}

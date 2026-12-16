@@ -6,6 +6,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from importer import ChampionFinder, Importer, StatGaps, brand_colour, refresh_due, stages
 from models import LEAGUES, ClubInfo, Game, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
+from fakes import FakeHttp
 
 
 def test_stat_gaps_say_what_swehockey_must_fill():
@@ -648,8 +649,8 @@ NOW = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
 class RecordingImporter(Importer):
     """Records the league steps import_league runs, in order; `fail` makes one of them raise."""
 
-    def __init__(self, store, fail=None):
-        super().__init__(store, {}, FakeSwehockey(), pause=0)
+    def __init__(self, store, fail=None, **kw):
+        super().__init__(store, {}, FakeSwehockey(), pause=0, **kw)
         self.ran, self.fail = [], fail
         for step in ("discover_seasons", "discover_swehockey", "league_standings", "import_swe_league", "import_club_logos", "fetch_logos",
                      "refresh_summaries", "series_tables", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
@@ -684,6 +685,22 @@ def test_a_failed_league_import_does_not_mark_its_refresh_so_it_is_due_again():
     with __import__("pytest").raises(requests.ConnectionError):
         with_error.import_league("shl")
     assert store.states == {}
+
+
+def test_a_finished_league_import_tells_the_frontend_to_refresh_that_league():
+    http = FakeHttp()
+    RecordingImporter(QueueStore(), http=http, frontend=("http://hockey-stats-app:8501", "s3cret")).import_league("shl")
+    assert http.posts == [("http://hockey-stats-app:8501/api/revalidate",
+                           {"json": {"league": "shl"}, "headers": {"x-revalidate-secret": "s3cret"}, "timeout": 10})]
+
+
+def test_the_frontend_notice_is_optional_and_its_failure_does_not_fail_the_import():
+    http = FakeHttp()
+    RecordingImporter(QueueStore(), http=http).import_league("shl")
+    assert http.posts == []  # no frontend configured (a one-off load from a script)
+    store = QueueStore()
+    RecordingImporter(store, http=FakeHttp(post_error=requests.ConnectionError("down")), frontend=("http://x", "s")).import_league("shl")
+    assert store.states == {"refresh:shl": NOW}  # the frontend being down only delays its update until its cache expires
 
 
 def test_worker_queues_only_the_leagues_whose_refresh_is_due_and_looks_once_an_hour():

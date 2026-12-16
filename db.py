@@ -100,7 +100,12 @@ class Store:
 
     def team_assets(self) -> dict[str, TeamAsset]:
         """{teamId: colour and logo}; shared by all pages."""
-        return {r["team_id"]: TeamAsset.from_row(r) for r in self._q("SELECT team_id, colour, logo, logo_mime FROM team")}
+        return {r["team_id"]: TeamAsset.from_row(r) for r in self._q("SELECT team_id, colour, logo IS NOT NULL AS has_logo FROM team")}
+
+    def logo(self, team_id: str) -> tuple[bytes, str] | None:
+        """A team's logo bytes and type (the frontend's /logo route), None if it has none."""
+        row = self._one("SELECT logo, logo_mime FROM team WHERE team_id = %s AND logo IS NOT NULL", (team_id,))
+        return (bytes(row["logo"]), row["logo_mime"]) if row else None
 
     def league_teams(self, league: str, season: str | None = None) -> dict[str, str]:
         """{team_id: latest name} of a league's clubs (only those of one season if given), for matching other sources' names."""
@@ -333,17 +338,14 @@ class Store:
             for ts in rows:
                 self.conn.execute(TeamSeason.insert_sql(), (league,) + ts.values())
 
-    def roster(self, league: str, season: str, team_uuid: str) -> tuple[list[dict], list[dict]]:
-        """A club's regular-season skaters and goalies of one season (the rows of its players, by club uuid)."""
-        return tuple(self._q(f"SELECT * FROM {t} WHERE league = %s AND season = %s AND team_uuid = %s AND stage = 'regular' ORDER BY player_name",
-                             (league, season, team_uuid)) for t in (Skater.TABLE, Goalie.TABLE))
-
-    def roster_seasons(self, league: str, team_uuid: str) -> list[str]:
-        """Seasons in which a club has any player with a stored row, newest first."""
-        rows = self._q(f"""SELECT DISTINCT season FROM (SELECT league, season, team_uuid FROM {Skater.TABLE}
-                           UNION SELECT league, season, team_uuid FROM {Goalie.TABLE}) x
-                           WHERE league = %s AND team_uuid = %s ORDER BY season DESC""", (league, team_uuid))
-        return [r["season"] for r in rows]
+    def rosters(self, league: str, team_uuid: str) -> dict[str, tuple[list[dict], list[dict]]]:
+        """A club's regular-season skaters and goalies of every season (by club key), newest season first, in two queries."""
+        out: dict[str, tuple[list[dict], list[dict]]] = {}
+        for side, t in enumerate((Skater.TABLE, Goalie.TABLE)):
+            for r in self._q(f"""SELECT * FROM {t} WHERE league = %s AND team_uuid = %s AND stage = 'regular'
+                                 ORDER BY season DESC, player_name""", (league, team_uuid)):
+                out.setdefault(r["season"], ([], []))[side].append(r)
+        return dict(sorted(out.items(), reverse=True))
 
     def team_seasons(self, league: str, team_uuid: str) -> list[dict]:
         return self._q(f"SELECT * FROM {TeamSeason.TABLE} WHERE league = %s AND team_uuid = %s ORDER BY season DESC", (league, team_uuid))

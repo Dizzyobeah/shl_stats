@@ -1,13 +1,18 @@
 # Dokploy: Create Service -> Compose, provider Git, Compose Path ./docker-compose.yml.
-# Before deploying, create a PostgreSQL database in the same Dokploy project and set in the compose app's
-# Environment tab:
+# Before deploying, create a PostgreSQL database in the same Dokploy project and set in the compose app's Environment tab:
 #   DATABASE_URL=postgresql://<user>:<password>@<internal host shown by Dokploy>:5432/<database>
+#   REVALIDATE_SECRET=<any long random string>   (the importer tells the frontend when a league is refreshed)
 # Then add a domain (Dokploy's Domains tab) for the `app` service with container port 8501.
 #
-# Two containers, one image:
-#   importer  1 to 5 workers (`docker compose up -d --scale importer=N`); they share a queue in the database and
-#             load every league (all seasons at first start), then refresh each league once a day, in parallel
-#   app       serves the frontend and only reads the database (named `app` so an existing Dokploy domain keeps working)
+# Three containers:
+#   importer  1 to 5 workers (`docker compose up -d --scale importer=N`); they share a queue in the database and load every league
+#             (all seasons at first start), then refresh each league once a day, in parallel, and tell the frontend when one is done
+#   api       read-only JSON API over the database (api.py), reached only by the frontend's server
+#   app       the Next.js frontend (web/); named `app` so the Dokploy domain keeps working
+# They talk over this project's own network by aliases that no other Dokploy project uses (dokploy-network is shared).
+x-db: &db
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL to the Dokploy PostgreSQL connection URL}
+
 services:
   importer:
     build: .
@@ -16,24 +21,50 @@ services:
     deploy:
       replicas: 1  # 1 to 5; more instances than leagues (9) gain nothing
     environment:
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL to the Dokploy PostgreSQL connection URL}
-    networks: [dokploy-network]
+      <<: *db
+      APP_URL: http://hockey-stats-app:8501
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:?set REVALIDATE_SECRET to a long random string}
+    networks: [default, dokploy-network]
 
-  app:
+  api:
     build: .
     restart: unless-stopped
     environment:
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL to the Dokploy PostgreSQL connection URL}
+      <<: *db
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+    networks:
+      default:
+        aliases: [hockey-stats-api]
+      dokploy-network: {}
+
+  app:
+    build: ./web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_URL: http://hockey-stats-api:8000
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:?set REVALIDATE_SECRET to a long random string}
     expose:
       - "8501"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8501/_stcore/health')"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8501/manifest.webmanifest').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
-      start_period: 30s
-    networks: [dokploy-network]
+      start_period: 20s
+    networks:
+      default:
+        aliases: [hockey-stats-app]
+      dokploy-network: {}
 
 networks:
-  # Shared network Dokploy attaches its managed databases to
+  # Shared network Dokploy attaches its managed databases (and its proxy) to
   dokploy-network:
     external: true

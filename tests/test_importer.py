@@ -3,10 +3,10 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from importer import ChampionFinder, Importer, StatGaps, brand_colour, refresh_due, stages
+from importer import ChampionFinder, Importer, StatGaps, brand_colour, brand_colour_image, logo_colour, refresh_due, stages
 from models import LEAGUES, ClubInfo, Game, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
-from fakes import FakeHttp
+from fakes import FakeHttp, Resp
 
 
 def test_stat_gaps_say_what_swehockey_must_fill():
@@ -20,6 +20,69 @@ def test_stat_gaps_say_what_swehockey_must_fill():
 def test_brand_colour_picks_the_strong_mid_dark_fill_and_defaults_to_grey():
     assert brand_colour('<svg><path fill="#cc0000"/><path fill="#fff"/></svg>') == "#cc0000"
     assert brand_colour("<svg/>") == "#7a869a"
+
+
+def png(*shapes, size=(80, 80)) -> bytes:
+    """A transparent PNG with filled rectangles: (colour, box)."""
+    import io
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    for colour, box in shapes:
+        ImageDraw.Draw(img).rectangle(box, fill=colour)
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
+def test_brand_colour_image_is_the_biggest_strong_colour_ignoring_white_black_and_the_transparent_corners():
+    crest = png(((255, 255, 255, 255), (0, 0, 80, 80)), ((0, 0, 0, 255), (0, 0, 80, 8)), ((204, 0, 0, 255), (10, 10, 70, 70)), ((0, 0, 200, 255), (0, 0, 12, 12)))
+    assert brand_colour_image(crest) == "#cc0000"
+
+
+def test_brand_colour_image_is_grey_for_a_logo_with_no_colour_or_no_image():
+    assert brand_colour_image(png(((255, 255, 255, 255), (0, 0, 80, 80)), ((20, 20, 20, 255), (10, 10, 40, 40)))) == "#7a869a"
+    assert brand_colour_image(b"not an image") == "#7a869a"
+
+
+def test_logo_colour_reads_an_svg_or_an_image_and_falls_back_to_the_clubs_own_colour_instead_of_grey():
+    from counts import fallback_colour
+    assert logo_colour("1", b'<svg><path fill="#cc0000"/></svg>', "image/svg+xml") == "#cc0000"
+    assert logo_colour("1", png(((0, 128, 0, 255), (5, 5, 60, 60))), "image/png") == "#008000"
+    assert logo_colour("swe:Ormsta HC", b"<svg/>", "image/svg+xml") == fallback_colour("swe:Ormsta HC")
+    assert logo_colour("swe:Ormsta HC", None, None) == fallback_colour("swe:Ormsta HC")  # no logo at all
+
+
+class ColourStore:
+    def __init__(self, missing=(), grey=()):
+        self._missing, self._grey, self.saved = list(missing), list(grey), []
+
+    def logos_missing(self, league):
+        return self._missing
+
+    def grey_colours(self, league):
+        return self._grey
+
+    def save_logo(self, team_id, content, mime, colour):
+        self.saved.append(("logo", team_id, mime, colour))
+
+    def save_colour(self, team_id, colour):
+        self.saved.append(("colour", team_id, colour))
+
+
+def test_fetch_logos_colours_a_png_club_from_its_logo():
+    red = png(((204, 0, 0, 255), (5, 5, 60, 60)))
+    store = ColourStore(missing=[{"team_id": "swe:AIK", "logo_url": "http://x/aik.png"}])
+    Importer(store, {}, FakeSwehockey(), http=FakeHttp(Resp(content=red, text="")), pause=0).fetch_logos("hockeyallsvenskan")
+    assert store.saved == [("logo", "swe:AIK", "image/png", "#cc0000")]
+
+
+def test_fix_grey_colours_repairs_stored_clubs_from_their_logo_or_gives_a_logoless_one_its_own_colour():
+    from counts import fallback_colour
+    green = png(((0, 128, 0, 255), (5, 5, 60, 60)))
+    store = ColourStore(grey=[{"team_id": "swe:A", "logo": memoryview(green), "logo_mime": "image/png"},
+                            {"team_id": "swe:B", "logo": None, "logo_mime": None}])
+    Importer(store, {}, FakeSwehockey(), pause=0).fix_grey_colours("hockeyallsvenskan")
+    assert store.saved == [("colour", "swe:A", "#008000"), ("colour", "swe:B", fallback_colour("swe:B"))]
 
 
 class FakeSwehockey:
@@ -652,7 +715,7 @@ class RecordingImporter(Importer):
     def __init__(self, store, fail=None, **kw):
         super().__init__(store, {}, FakeSwehockey(), pause=0, **kw)
         self.ran, self.fail = [], fail
-        for step in ("discover_seasons", "discover_swehockey", "league_standings", "import_swe_league", "import_club_logos", "fetch_logos",
+        for step in ("discover_seasons", "discover_swehockey", "league_standings", "import_swe_league", "import_club_logos", "fetch_logos", "fix_grey_colours",
                      "refresh_summaries", "series_tables", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
                      "import_clubs", "import_profiles", "import_game_logs"):
             setattr(self, step, (lambda name: lambda league: self._step(name, league))(step))
@@ -667,7 +730,7 @@ def test_import_league_runs_the_steps_of_a_site_league_then_marks_its_refresh():
     store = QueueStore()
     imp = RecordingImporter(store)
     imp.import_league("shl")
-    assert [s for s, _ in imp.ran] == ["discover_seasons", "discover_swehockey", "league_standings", "import_club_logos", "fetch_logos",
+    assert [s for s, _ in imp.ran] == ["discover_seasons", "discover_swehockey", "league_standings", "import_club_logos", "fetch_logos", "fix_grey_colours",
                                        "refresh_summaries", "series_tables", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games",
                                        "import_team_stats", "import_clubs", "import_profiles", "import_game_logs"]
     assert {l for _, l in imp.ran} == {"shl"} and store.states == {"refresh:shl": NOW}

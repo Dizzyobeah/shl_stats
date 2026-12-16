@@ -1,6 +1,8 @@
 """Pure logic over database rows: the seasons race, title tallies, team matching and career totals. No I/O."""
 from __future__ import annotations
 
+import colorsys
+import hashlib
 import re
 from dataclasses import dataclass, field
 from urllib.parse import quote
@@ -41,8 +43,8 @@ class Race:
         """The JSON the chart reads; each team carries its colour and logo when it has them."""
         teams = {}
         for tid, t in self.teams.items():
-            a = assets.get(tid)
-            teams[tid] = {"name": t.name, "counts": t.counts} | ({"colour": a.colour, "logo": a.logo} if a else {})
+            a = assets.get(tid) or TeamAsset.fallback(tid)
+            teams[tid] = {"name": t.name, "counts": t.counts, "colour": a.colour, "logo": a.logo}
         return {"seasons": self.seasons, "teams": teams}
 
 
@@ -68,10 +70,22 @@ class Title:
         return sorted(out.values(), key=lambda t: (-t.titles, t.seasons[0]))
 
 
+def fallback_colour(team_id: str) -> str:
+    """A club with no colour of its own (no logo, or a logo with no strong colour) still gets a bar colour that is its own: a steady
+    hue from its id (md5, since hash() changes per process), never the same grey for every such club."""
+    hue = int(hashlib.md5(team_id.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+    r, g, b = colorsys.hls_to_rgb(hue, 0.4, 0.6)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
 @dataclass(frozen=True)
 class TeamAsset:
     colour: str
     logo: str | None  # the team's logo route (/logo/<team id>, served from the database), None if it has none
+
+    @classmethod
+    def fallback(cls, team_id: str) -> TeamAsset:
+        return cls(fallback_colour(team_id), None)
 
     @classmethod
     def from_row(cls, row: dict) -> TeamAsset:

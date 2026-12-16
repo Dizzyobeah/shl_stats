@@ -27,7 +27,7 @@ export function RaceChart({ data }: { data: Race }) {
     svg.replaceChildren();
     const state: Record<string, { g: Element; bar: Element; name: SVGTextContentElement; img: Element; val: Element; y: number | null; op: number; hasLogo: boolean }> = {};
     for (const id of ids) {
-      const d = data.teams[id], colour = d.colour ?? "#888", g = el("g", {});
+      const d = data.teams[id], colour = d.colour, g = el("g", {});
       const bar = el("rect", { rx: 4, fill: colour }, g);
       const name = el("text", { class: "name" }, g) as SVGTextContentElement;
       name.textContent = d.name;

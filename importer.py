@@ -3,6 +3,7 @@ the regular season and playoffs, SM champions), then refreshes the seasons in pr
 shl.se/sdhl.se (league_site.py) are the primary source; stats.swehockey.se (swehockey.py) only fills seasons, stages and fields they lack.
 The web container only reads the database. Run as `python importer.py`."""
 import colorsys
+import io
 import os
 import pathlib
 import re
@@ -15,9 +16,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
 import requests
+from PIL import Image
 
 import db
-from counts import TeamMatcher
+from counts import TeamMatcher, fallback_colour
 from league_site import HEADERS, LeagueSite
 from models import LEAGUES, SWE_LEAGUES, GameRecord, Goalie, Skater, Standing, extra_series
 from playoff import Playoff
@@ -40,6 +42,32 @@ def brand_colour(svg: str) -> str:
         if s > 0.35 and 0.15 < l < 0.8:
             c["#" + h.lower()] += s * (1 - abs(l - 0.4))  # favour strong, mid-dark colours over pale tints
     return c.most_common(1)[0][0] if c else GREY
+
+
+def brand_colour_image(data: bytes) -> str:
+    """The same pick for a PNG/JPEG/WebP logo: the strongest mid-dark colour by pixel count, ignoring transparent, white and near-black
+    pixels (a crest's background and outline). GREY if there is none or the bytes are no image."""
+    try:
+        img = Image.open(io.BytesIO(data)).convert("RGBA")
+    except (OSError, ValueError):
+        return GREY
+    img.thumbnail((64, 64))
+    c: Counter = Counter()
+    for r, g, b, a in img.getdata():
+        if a < 200:
+            continue
+        _, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        if s > 0.35 and 0.15 < l < 0.8:
+            c["#%02x%02x%02x" % (r, g, b)] += s * (1 - abs(l - 0.4))
+    return c.most_common(1)[0][0] if c else GREY
+
+
+def logo_colour(team_id: str, content: bytes | None, mime: str | None) -> str:
+    """A club's bar colour: its logo's brand colour, or (no logo, or none strong enough) its own fallback colour, never grey."""
+    colour = GREY
+    if content:
+        colour = brand_colour(bytes(content).decode("utf-8", "ignore")) if (mime or "").startswith("image/svg") else brand_colour_image(bytes(content))
+    return fallback_colour(team_id) if colour == GREY else colour
 
 
 ALL_LEAGUES = (*LEAGUES, *SWE_LEAGUES)
@@ -163,14 +191,21 @@ class Importer:
         return name
 
     def fetch_logos(self, league: str) -> None:
-        """Download a league's logos not yet stored. Teams keep their grey default colour if the logo isn't an SVG."""
+        """Download a league's logos not yet stored; each club's bar colour is read from its logo (SVG fills or PNG pixels)."""
         for t in self.store.logos_missing(league):
             r = self.http.get(t["logo_url"], timeout=30, headers=HEADERS)
             if not r.ok:
                 continue
             ext = pathlib.PurePosixPath(t["logo_url"].split("?")[0]).suffix.lower()
-            self.store.save_logo(t["team_id"], r.content, MIME.get(ext, "image/png"), brand_colour(r.text) if ext == ".svg" else GREY)
+            mime = MIME.get(ext, "image/png")
+            self.store.save_logo(t["team_id"], r.content, mime, logo_colour(t["team_id"], r.content, mime))
             time.sleep(self.pause * 0.4)
+
+    def fix_grey_colours(self, league: str) -> None:
+        """Give every club of the league still on the default grey a colour of its own, from its stored logo (clubs imported before
+        colours were read from PNG logos) or, with no logo, its fallback colour. A colour set by hand is never touched."""
+        for t in self.store.grey_colours(league):
+            self.store.save_colour(t["team_id"], logo_colour(t["team_id"], t["logo"], t["logo_mime"]))
 
     def import_club_logos(self, league: str) -> None:
         """Logo urls for the Swehockey-only leagues' clubs, by name from the district pages (fetch_logos downloads them). Only fetched
@@ -545,6 +580,7 @@ class Importer:
             self.league_standings(league)
         self.import_club_logos(league)
         self.fetch_logos(league)
+        self.fix_grey_colours(league)
         self.refresh_summaries(league)
         self.series_tables(league)
         self.update_champions(league)

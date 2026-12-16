@@ -1,6 +1,7 @@
+import re
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from counts import GoalieBook, Race, SkaterBook, TeamAsset, TeamMatcher, Title, SearchIndex
+from counts import GoalieBook, Race, SkaterBook, TeamAsset, TeamMatcher, Title, SearchIndex, fallback_colour
 
 
 def rows(*seasons):  # (season, [(team, name, rank), ...], state)
@@ -19,11 +20,11 @@ def test_race_relegation_rename_and_late_entry():
     assert r.teams["C"].counts == [0, 0, 1]   # zero before entry
 
 
-def test_race_to_dict_merges_assets_for_teams_that_have_one():
+def test_race_to_dict_merges_assets_and_gives_a_team_without_one_its_fallback_colour():
     r = Race.from_rows(rows(("2000/2001", [("A", " Alpha ", 1), ("B", "Beta", 2)], "closed")))
     d = r.to_dict({"A": TeamAsset("#fff", "data:x")})
     assert d == {"seasons": ["2000/2001"], "teams": {"A": {"name": "Alpha", "counts": [1], "colour": "#fff", "logo": "data:x"},
-                                                      "B": {"name": "Beta", "counts": [1]}}}
+                                                      "B": {"name": "Beta", "counts": [1], "colour": fallback_colour("B"), "logo": None}}}
 
 
 def test_title_board_skips_active_season_and_orders_by_titles():
@@ -149,3 +150,12 @@ def test_search_hits_name_the_league_by_its_label_when_given():
     index = SearchIndex([], [("hockeyettan_norra", "swe:Luleå HF", "Luleå HF")], [("shl", "2019/2020")], labels={"hockeyettan_norra": "Hockeyettan Norra"})
     assert [h.label for h in index.find("lulea")] == ["Luleå HF (Hockeyettan Norra)"]
     assert [h.label for h in index.find("2019")] == ["2019/2020 (SHL)"]  # without a label: the key in capitals, as before
+
+
+def test_a_club_without_a_logo_gets_its_own_steady_colour_never_grey():
+    a, b = fallback_colour("swe:Ormsta HC"), fallback_colour("swe:Halmstad HF")
+    assert a == fallback_colour("swe:Ormsta HC") and a != b       # the same club is the same colour in every process
+    assert all(re.fullmatch(r"#[0-9a-f]{6}", c) and c != "#7a869a" for c in (a, b))
+    assert TeamAsset.fallback("X") == TeamAsset(fallback_colour("X"), None)
+
+

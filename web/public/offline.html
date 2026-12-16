@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Offline · Hockey stats</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #0a1317; --mute: #5d6c7b; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0a1317; --fg: #f1f4f7; --mute: #8595a4; } }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; text-align: center; background: var(--bg); color: var(--fg);
+         font-family: Montserrat, Helvetica, Arial, sans-serif; padding: 24px; box-sizing: border-box; }
+  p { color: var(--mute); }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 100px; padding: 10px 20px; background: var(--fg); color: var(--bg); }
+</style>
+</head>
+<body>
+<div>
+  <h1>No connection</h1>
+  <p>Hockey stats needs the internet to show its statistics.</p>
+  <button onclick="location.reload()">Try again</button>
+</div>
+<script>addEventListener("online", () => location.reload());</script>
+</body>
+</html>

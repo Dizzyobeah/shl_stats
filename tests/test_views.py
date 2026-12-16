@@ -2,7 +2,7 @@ import sys, pathlib
 
 import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
+from counts import GoalieCareer, SkaterCareer, TeamAsset, Title, fallback_colour
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
 from views import LEAGUE_LABELS, STAGE_LABELS, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, SeriesTree, club_page_url, league_stages, rate, table, title_rows, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView
@@ -49,11 +49,11 @@ def test_leader_captions_name_stage_season_and_league_notes():
     assert LeaderSpec("goalies", False).caption("shl", "playoffs", None).startswith("Playoff career totals. Ranked by SVS%")
 
 
-def test_title_rows_carry_count_seasons_colour_and_logo_with_grey_for_an_unknown_team():
+def test_title_rows_carry_count_seasons_colour_and_logo_with_the_fallback_colour_for_an_unknown_team():
     board = [Title("1", "Färjestad", ["a", "b"]), Title("9", "Nobody", ["c"])]
     rows = title_rows(board, {"1": TeamAsset("#009a44", "/logo/1")})
     assert rows[0] == {"team_id": "1", "name": "Färjestad", "titles": 2, "seasons": ["a", "b"], "colour": "#009a44", "logo": "/logo/1"}
-    assert rows[1]["colour"] == "#888" and rows[1]["logo"] is None
+    assert rows[1]["colour"] == fallback_colour("9") and rows[1]["logo"] is None
 
 
 def test_leader_table_has_a_portrait_column_and_no_profile_column():

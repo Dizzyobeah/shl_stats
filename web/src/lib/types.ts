@@ -10,7 +10,7 @@ export type Race = {
   title: string;
   ready: boolean;
   seasons: string[];
-  teams: Record<string, { name: string; counts: number[]; colour?: string; logo?: string | null }>;
+  teams: Record<string, { name: string; counts: number[]; colour: string; logo: string | null }>;
 };
 
 export type TitleRow = { team_id: string; name: string; titles: number; seasons: string[]; colour: string; logo: string | null };

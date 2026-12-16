@@ -3,7 +3,7 @@
 // Switching league keeps the section when the other league has it; a player, team or season page goes to the league's home.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { LEAGUES, league as findLeague } from "@/lib/menu";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -21,7 +21,14 @@ export function Nav() {
 }
 
 function LiveNav() {
-  return <NavView path={usePathname()} />;
+  const path = usePathname();
+  useEffect(() => { // on a phone the current league or section may sit past the edge of its scrolling row: bring it into view
+    for (const a of document.querySelectorAll<HTMLElement>("header nav [aria-current=page]")) {
+      const nav = a.parentElement!;
+      nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+    }
+  }, [path]);
+  return <NavView path={path} />;
 }
 
 function NavView({ path }: { path: string }) {

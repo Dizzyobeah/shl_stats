@@ -4,3 +4,4 @@ psycopg_pool
 pandas
 fastapi
 uvicorn
+pillow

@@ -41,13 +41,16 @@ export function StatTable({ table }: { table: Table }) {
   const rows = useMemo(() => (sort ? sortRows(table.rows, sort.col, sort.desc) : table.rows), [table.rows, sort]);
   const click = (col: number) => setSort((s) => ({ col, desc: s?.col === col ? !s.desc : true }));
   if (!table.rows.length) return null;
+  // the name column (the first that links a player or team; old players have no link) stays in view while a phone scrolls sideways
+  const stick = table.columns.findIndex((_, i) => table.rows.some((r) => isLink(r[i])));
+  const cls = (i: number, n?: boolean) => [i === stick && "stick", n && "n"].filter(Boolean).join(" ") || undefined;
   return (
     <div className="table">
       <table>
         <thead>
           <tr>
             {table.columns.map((h, i) => (
-              <th key={h} aria-sort={sort?.col === i ? (sort.desc ? "descending" : "ascending") : undefined}>
+              <th key={h} className={cls(i)} aria-sort={sort?.col === i ? (sort.desc ? "descending" : "ascending") : undefined}>
                 <button type="button" onClick={() => click(i)}>{h}</button>
               </th>
             ))}
@@ -57,7 +60,7 @@ export function StatTable({ table }: { table: Table }) {
           {rows.map((row, r) => (
             <tr key={r}>
               {row.map((cell, i) => (
-                <td key={i} className={typeof cell === "number" ? "n" : undefined}>
+                <td key={i} className={cls(i, typeof cell === "number")}>
                   <Value cell={cell} column={table.columns[i]} />
                 </td>
               ))}

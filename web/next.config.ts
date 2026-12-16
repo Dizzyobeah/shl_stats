@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: { useOffline: true }, // a navigation without a connection waits and retries (components/Offline.tsx)
   images: { unoptimized: true },
   async redirects() {
     return OLD_PAGES.map(([source, destination]) => ({ source, destination, permanent: true }));

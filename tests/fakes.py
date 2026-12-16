@@ -17,14 +17,20 @@ class Resp:
 
 
 class FakeHttp:
-    """Answers get() with the queued responses in order and records the calls."""
+    """Answers get() with the queued responses in order and records the calls; post() records into `posts` (raising `post_error` if set)."""
 
-    def __init__(self, *responses):
-        self.responses, self.calls = list(responses), []
+    def __init__(self, *responses, post_error=None):
+        self.responses, self.calls, self.posts, self.post_error = list(responses), [], [], post_error
 
     def get(self, url, **kw):
         self.calls.append((url, kw))
         return self.responses.pop(0)
+
+    def post(self, url, **kw):
+        self.posts.append((url, kw))
+        if self.post_error:
+            raise self.post_error
+        return Resp()
 
 
 class Cursor:

@@ -5,13 +5,16 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
-from views import THEMES, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, SeriesTree, club_page_url, league_label, rate, search_html, team_link, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView, Theme, TitleChart
+from views import LEAGUE_LABELS, STAGE_LABELS, GoalieGames, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, SeriesTree, club_page_url, league_stages, rate, table, title_rows, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView
 
 
-def test_theme_css_exposes_every_token_as_a_variable():
-    css = THEMES["dark"].css()
-    assert "--bg:#0a1317" in css and "--on-ink:#0a1317" in css and "--accent:#4599ff" in css and "font-family" in css
-    assert Theme.named("dark") is THEMES["dark"] and Theme.named(None) is THEMES["light"] and Theme.named("other") is THEMES["light"]
+def test_table_is_columns_and_rows_with_numbers_kept_blanks_as_none_and_link_cells():
+    df = pd.DataFrame({"Rank": [1, None], "Name": ["Ann", "Bob"], "SVS%": [91.5, float("nan")]})
+    out = table(df, links={"Name": ["/shl/player/u1", None]}, parts={"Rank": [None, [{"text": "x", "href": "/y"}]]})
+    assert out["columns"] == ["Rank", "Name", "SVS%"]
+    assert out["rows"][0] == [1, {"text": "Ann", "href": "/shl/player/u1"}, 91.5]
+    assert out["rows"][1] == [[{"text": "x", "href": "/y"}], "Bob", None]  # parts replace the cell; no link: plain text; NaN: None
+    assert isinstance(out["rows"][0][0], int)  # Int64 counts come out as plain ints, ready for JSON
 
 
 def test_skater_table_columns_and_rounding():
@@ -46,16 +49,11 @@ def test_leader_captions_name_stage_season_and_league_notes():
     assert LeaderSpec("goalies", False).caption("shl", "playoffs", None).startswith("Playoff career totals. Ranked by SVS%")
 
 
-def test_title_chart_bars_scale_to_the_leader_and_carry_team_colours():
-    board = [Title("1", "Färjestad", ["a", "b"]), Title("2", "Brynäs", ["c"])]
-    html = TitleChart(board, {"1": TeamAsset("#009a44", None), "2": TeamAsset("#ffcc00", "data:x")}, THEMES["light"]).html()
-    assert "width:100.0%;background:#009a44" in html and "width:50.0%;background:#ffcc00" in html
-    assert '<img src="data:x">' in html and "<i style=\"background:#009a44\"></i>" in html and "Färjestad" in html and ":root{--bg:#ffffff" in html
-
-
-def test_title_chart_unknown_team_gets_grey_and_names_are_escaped():
-    html = TitleChart([Title("9", "A&B", ["s"])], {}, THEMES["dark"]).html()
-    assert "background:#888" in html and "A&amp;B" in html
+def test_title_rows_carry_count_seasons_colour_and_logo_with_grey_for_an_unknown_team():
+    board = [Title("1", "Färjestad", ["a", "b"]), Title("9", "Nobody", ["c"])]
+    rows = title_rows(board, {"1": TeamAsset("#009a44", "/logo/1")})
+    assert rows[0] == {"team_id": "1", "name": "Färjestad", "titles": 2, "seasons": ["a", "b"], "colour": "#009a44", "logo": "/logo/1"}
+    assert rows[1]["colour"] == "#888" and rows[1]["logo"] is None
 
 
 def test_leader_table_has_a_portrait_column_and_no_profile_column():
@@ -66,20 +64,13 @@ def test_leader_table_has_a_portrait_column_and_no_profile_column():
     assert "Foto" not in SkaterTable([ann]).frame().columns
 
 
-def test_leader_html_links_each_name_to_its_player_page_in_the_same_window():
+def test_leader_json_links_each_name_to_its_player_page():
     ann = SkaterCareer("Ann", ["AAA"], gp=1, tp=1, uuid="u1", rank=1)
     bob = SkaterCareer("Bob", ["AAA"], gp=1, tp=0, uuid=None, rank=2)
-    page = SkaterTable([ann, bob], league="shl", photos={"u1": "http://p/1.png"}).html(THEME)
-    assert '<a href="/player?league=shl&amp;id=u1">Ann</a>' in page and "_top" not in page  # st.html is not iframed: same window
-    assert ">Bob<" in page and "<a href=\"/player?league=shl&amp;id=None" not in page  # no id, so no link
-    assert '<img src="http://p/1.png"' in page and "Profil" not in page and "Öppna" not in page
-
-
-def test_leader_html_escapes_names_and_sorts_numbers_by_value():
-    odd = SkaterCareer("A<b>&", ["AAA"], gp=10, tp=2, uuid="u9", rank=1)
-    page = SkaterTable([odd], league="shl").html(THEME)
-    assert "A&lt;b&gt;&amp;" in page and "A<b>" not in page
-    assert 'data-v="10"' in page and "addEventListener" in page
+    out = SkaterTable([ann, bob], league="shl", photos={"u1": "http://p/1.png"}).json()
+    name = out["columns"].index("Spelare")
+    assert out["rows"][0][name] == {"text": "Ann", "href": "/shl/player/u1"} and out["rows"][1][name] == "Bob"  # no id, so no link
+    assert out["rows"][0][out["columns"].index("Foto")] == "http://p/1.png"
 
 
 SEASON_ROW = {"season": "2024/2025", "stage": "playoffs", "team_code": "SAIK", "gp": 5, "g": 1, "a": 2, "tp": 3, "pim": 0, "plus_minus": 1, "sog": 9, "toi_seconds": 1200,
@@ -109,7 +100,6 @@ def test_team_games_show_opponent_venue_and_result_from_the_teams_side():
     assert list(df.columns) == ["Datum", "H/B", "Motstånd", "Resultat", "Utfall", "Arena", "Publik"]
 
 
-THEME = THEMES["light"]
 PLAYER = {"full_name": "Tobias Normann", "position": "GK", "birth_date": "2001-08-03", "nationality": "NO", "height_cm": 184, "weight_kg": 85}
 
 
@@ -156,26 +146,18 @@ def test_team_roster_links_each_player_and_splits_skaters_from_goalies():
     skater = {"player_uuid": "u1", "player_name": "Ann", "gp": 10, "g": 2, "a": 3, "tp": 5, "plus_minus": 1, "pim": 4, "team_code": "SKE"}
     goalie = {"player_uuid": None, "player_name": "Gus", "gp": 3, "gpi": 3, "svs": 70, "ga": 10, "mip_seconds": 3600, "w": 1, "l": 2, "so": 0, "t": 0,
               "team_code": "SKE"}
-    page = TeamView("shl", "SAIK", "u", [], [], [], {"2025/2026": ([skater], [goalie])}).roster_html("2025/2026", THEME)
-    assert '<a href="/player?league=shl&amp;id=u1">Ann</a>' in page and "Gus" in page and ">Gus<" in page and "Gus</a>" not in page
-    assert page.index("Ann") < page.index("Gus") and "SVS%" in page and "TP" in page
+    roster = TeamView("shl", "SAIK", "u", [], [], [], {"2025/2026": ([skater], [goalie])}).roster("2025/2026")
+    assert roster["skaters"]["rows"][0][0] == {"text": "Ann", "href": "/shl/player/u1"} and "TP" in roster["skaters"]["columns"]
+    assert roster["goalies"]["rows"][0][0] == "Gus" and "SVS%" in roster["goalies"]["columns"]
+    assert TeamView("shl", "SAIK", "u", [], [], [], {"2025/2026": ([skater], [])}).roster("2025/2026")["goalies"] is None
 
 
 def test_season_standings_link_each_team_to_its_page_and_name_the_champion():
     view = SeasonView("shl", "2025/2026", [STANDING], ("SAIK", "Skellefteå"))
-    page = view.standings_html(THEME)
-    assert '<a href="/team?league=shl&amp;id=SAIK">Skellefteå</a>' in page and "<th" in page
+    out = view.standings()
+    assert out["rows"][0][out["columns"].index("Team")] == {"text": "Skellefteå", "href": "/shl/team/SAIK"}
     assert view.champion_line() == "SM champions: Skellefteå"
     assert SeasonView("shl", "2019/2020", [STANDING], None).champion_line() == "No SM champion (no playoffs, or the final was not decided)"
-
-
-def test_search_results_are_grouped_by_kind_and_each_links_to_its_page():
-    from counts import Hit
-    page = search_html([Hit("player", "Ann", "/player?league=shl&id=u1"), Hit("team", "Skellefteå", "/team?league=shl&id=SAIK"),
-                        Hit("season", "2019/2020", "/season?league=shl&name=2019%2F2020")], THEME)
-    assert page.index("Players") < page.index("Teams") < page.index("Seasons")
-    assert '<a href="/player?league=shl&amp;id=u1">Ann</a>' in page and '<a href="/team?league=shl&amp;id=SAIK">Skellefteå</a>' in page
-    assert search_html([], THEME) == ""
 
 
 CLUB_ROW = {"team_uuid": "50e6-50e6DYeWM", "owner_instance_id": "saik1_saik", "founded": "1921", "titles": "3 st (1978, 2013, 2014)",
@@ -184,11 +166,12 @@ CLUB_ROW = {"team_uuid": "50e6-50e6DYeWM", "owner_instance_id": "saik1_saik", "f
 
 
 def test_club_section_shows_the_facts_and_links_to_the_official_club_page_and_the_club_website():
-    page = TeamView("shl", "SAIK", "50e6-50e6DYeWM", [], [], [], {}, club=CLUB_ROW).club_html(THEME)
-    assert "1921" in page and "3 st (1978, 2013, 2014)" in page and "Kenneth Fahlgren" in page and "0910-79 20 00" in page
-    assert '<a href="https://www.shl.se/team/50e6-50e6DYeWM/saik1_saik/overview">Till lagsidan</a>' in page
-    assert '<a href="http://www.skellefteaaik.se/">' in page and "Arena" not in page  # an empty field is left out, not shown as blank
-    assert TeamView("shl", "SAIK", "u", [], [], [], {}).club_html(THEME) == ""  # no club page stored: no section
+    club = TeamView("shl", "SAIK", "50e6-50e6DYeWM", [], [], [], {}, club=CLUB_ROW).club()
+    assert ["Founded", "1921"] in club["facts"] and ["Chairman", "Kenneth Fahlgren"] in club["facts"] and ["Phone", "0910-79 20 00"] in club["facts"]
+    assert {"text": "Till lagsidan", "href": "https://www.shl.se/team/50e6-50e6DYeWM/saik1_saik/overview"} in club["links"]
+    assert {"text": "Club website", "href": "http://www.skellefteaaik.se/"} in club["links"]
+    assert "Arena" not in [k for k, _ in club["facts"]]  # an empty field is left out, not shown as blank
+    assert TeamView("shl", "SAIK", "u", [], [], [], {}).club() is None  # no club page stored: no section
 
 
 def test_official_club_page_url_is_on_the_league_site_of_the_league():
@@ -205,8 +188,8 @@ def test_whole_number_columns_stay_whole_even_with_empty_rows():
 def test_leader_and_team_tables_show_rank_and_counts_without_decimals():
     goalie = GoalieCareer("Ann", ["SKE"], gp=2, svs=10, ga=2, rank=None)
     ranked = GoalieCareer("Gus", ["SKE"], gp=3, svs=30, ga=3, rank=1)
-    html_out = GoalieTable([ranked, goalie]).html(THEME)
-    assert ">1</td>" in html_out and ">1.0<" not in html_out and "1.0</td>" not in html_out
+    out = GoalieTable([ranked, goalie]).json()
+    assert out["rows"][0][0] == 1 and isinstance(out["rows"][0][0], int) and out["rows"][1][0] is None
     df = TeamView("shl", "SAIK", "u", [], [{"season": "2025/2026", "team_id": "SAIK", "rank": 1, "gp": 52, "w": 30, "l": 10, "pts": 108,
                                              "gf": 182, "ga": 121}], [], {}).stats_frame()
     assert str(df["Rank"].dtype) == "Int64" and str(df["GP"].dtype) == "Int64"
@@ -223,29 +206,26 @@ def test_career_rates_are_whole_hundredths_all_the_way_to_the_table():
     assert frame.loc[0, "SVS%"] == 87.51 and frame.loc[0, "GAA"] == 1.23
 
 
-def test_team_links_carry_the_season_so_the_club_page_opens_that_seasons_players():
-    assert team_link("shl", "SAIK", "2025/2026") == "/team?league=shl&id=SAIK&season=2025%2F2026"
-    assert team_link("shl", "SAIK") == "/team?league=shl&id=SAIK"
-
-
 def test_leader_team_cells_link_each_club_to_its_page_for_the_season():
     ann = SkaterCareer("Ann", ["SKE", "HV71"], gp=2, clubs=[("SKE", "c1", "2025/2026"), ("HV71", "c2", "2024/2025")])
-    page = SkaterTable([ann], "shl", None, club_ids={"c1": "SAIK"}).html(THEME)
-    assert '<a href="/team?league=shl&amp;id=SAIK&amp;season=2025%2F2026">SKE</a>' in page
-    assert "HV71" in page and '>HV71</a>' not in page  # a club with no page of its own stays plain text
+    out = SkaterTable([ann], "shl", None, club_ids={"c1": "SAIK"}).json()
+    assert out["rows"][0][out["columns"].index("LAG")] == [{"text": "SKE", "href": "/shl/team/SAIK?season=2025%2F2026"}, {"text": "HV71"}]  # no page: plain
 
 
 def test_player_season_table_links_each_club_for_that_row_season():
     rows = [{"season": "2024/2025", "stage": "regular", "team_code": "SKE", "team_uuid": "c1", "gp": 5, "g": 1, "a": 1, "tp": 2, "pim": 0, "plus_minus": 0, "sog": 3, "toi_seconds": None},
             {"season": "2023/2024", "stage": "regular", "team_code": "XXX", "team_uuid": "gone", "gp": 4, "g": 0, "a": 0, "tp": 0, "pim": 0, "plus_minus": 0, "sog": 1, "toi_seconds": None}]
-    page = SkaterSeasons(rows).html(THEME, "shl", {"c1": "SAIK"})
-    assert '<a href="/team?league=shl&amp;id=SAIK&amp;season=2024%2F2025">SKE</a>' in page and ">XXX</a>" not in page and "XXX" in page
+    out = SkaterSeasons(rows).json("shl", {"c1": "SAIK"})
+    lag = out["columns"].index("Lag")
+    assert out["rows"][0][lag] == {"text": "SKE", "href": "/shl/team/SAIK?season=2024%2F2025"} and out["rows"][1][lag] == "XXX"
 
 
-def test_league_label_of_a_link_picks_the_sidebar_entry_for_that_league():
-    leagues = {"SHL": "shl", "SDHL": "sdhl"}
-    assert league_label("sdhl", leagues) == "SDHL" and league_label("shl", leagues) == "SHL"
-    assert league_label("nope", leagues) is None and league_label(None, leagues) is None
+def test_every_league_has_a_menu_label_and_its_own_stages():
+    from models import SWE_LEAGUES
+    assert LEAGUE_LABELS["shl"] == "SHL" and LEAGUE_LABELS["hockeyallsvenskan"] == "HockeyAllsvenskan" and set(LEAGUE_LABELS) == {"shl", "sdhl"} | set(SWE_LEAGUES)
+    assert league_stages("shl") == ["regular", "playoffs"]
+    assert league_stages("hockeyallsvenskan") == ["regular", "playoffs", "final", "direktkval", "direktkval_playoff", "playout", "qualification"]
+    assert all(s in STAGE_LABELS for k in LEAGUE_LABELS for s in league_stages(k)) and STAGE_LABELS["regular"] == "Regular season"
 
 
 def test_leader_pages_describe_a_swehockey_only_league_from_its_own_data():
@@ -263,11 +243,11 @@ def test_leader_pages_describe_a_swehockey_only_league_from_its_own_data():
 def test_series_tree_lists_each_seasons_menu_with_kinds_links_and_what_is_read():
     rows = [{"season": "2024/2025", "series_id": 15986, "name": "HockeyAllsvenskan"}, {"season": "2024/2025", "series_id": 17571, "name": "Slutspel HockeyAllsvenskan"},
             {"season": "2023/2024", "series_id": 14678, "name": "HockeyAllsvenskan"}]
-    page = SeriesTree(rows, {15986: "regular season", 17571: "playoffs"}).html(THEMES["light"])
-    assert page.index("2024/2025 (2 series)") < page.index("2023/2024 (1 series)")
-    assert 'href="https://stats.swehockey.se/ScheduleAndResults/Overview/17571"' in page and "Playoffs</span> <span class=\"rd\">read as playoffs" in page
-    assert page.count("<details open>") == 1 and "read as" not in page.split("2023/2024")[1]
-    assert SeriesTree([], {}).html(THEMES["light"]) == ""
+    tree = SeriesTree(rows, {15986: "regular season", 17571: "playoffs"}).json()
+    assert [t["season"] for t in tree] == ["2024/2025", "2023/2024"]
+    assert tree[0]["series"][1] == {"name": "Slutspel HockeyAllsvenskan", "url": "https://stats.swehockey.se/ScheduleAndResults/Overview/17571",
+                                    "kind": "Playoffs", "read": "playoffs"}
+    assert tree[1]["series"][0]["read"] is None and SeriesTree([], {}).json() == []
 
 
 def test_a_series_read_as_a_stage_has_its_own_leader_title_and_caption():

@@ -36,10 +36,17 @@ def test_title_board_skips_active_season_and_orders_by_titles():
     assert [(x.team_id, x.titles) for x in t] == [("B", 2), ("A", 1)] and t[0].seasons == ["2001/2002", "2003/2004"]
 
 
-def test_team_asset_logo_is_a_data_uri():
-    a = TeamAsset.from_row({"colour": "#123", "logo": b"ab", "logo_mime": "image/png"})
-    assert a.colour == "#123" and a.logo == "data:image/png;base64,YWI="
-    assert TeamAsset.from_row({"colour": "#123", "logo": None, "logo_mime": None}).logo is None
+def test_team_asset_logo_is_the_logo_route_of_the_team():
+    a = TeamAsset.from_row({"team_id": "swe:AIK IF", "colour": "#123", "has_logo": True})
+    assert a.colour == "#123" and a.logo == "/logo/swe%3AAIK%20IF"
+    assert TeamAsset.from_row({"team_id": "X", "colour": "#123", "has_logo": False}).logo is None
+
+
+def test_links_point_at_the_league_routes_with_seasons_as_slugs():
+    from counts import player_link, season_link, team_link
+    assert player_link("shl", "u1") == "/shl/player/u1"
+    assert team_link("shl", "SAIK", "2025/2026") == "/shl/team/SAIK?season=2025%2F2026" and team_link("hockeyallsvenskan", "swe:AIK IF") == "/hockeyallsvenskan/team/swe%3AAIK%20IF"
+    assert season_link("shl", "2025/2026") == "/shl/season/2025-2026"
 
 
 def test_team_matcher():
@@ -112,13 +119,13 @@ def test_search_finds_players_teams_and_seasons_ignoring_case_and_accents():
         teams=[("shl", "SAIK", "Skellefteå"), ("sdhl", "4b32-ebbfwH5fA", "SDE HF")],
         seasons=[("shl", "2019/2020"), ("shl", "2018/2019"), ("sdhl", "2019/2020")])
     hits = index.find("skroder")
-    assert [(h.kind, h.label, h.url) for h in hits] == [("player", "Per-Åge Skröder (SHL)", "/player?league=shl&id=u1")]
+    assert [(h.kind, h.label, h.url) for h in hits] == [("player", "Per-Åge Skröder (SHL)", "/shl/player/u1")]
     assert [h.label for h in index.find("oscar lind")] == ["Oscar Lindberg (SHL)"]
     assert [h.label for h in index.find("sde")] == ["SDE HF (SDHL)"]  # the league tells same-named clubs apart
     assert index.find("oscar lund") == []
-    assert [(h.kind, h.url) for h in index.find("skell")] == [("team", "/team?league=shl&id=SAIK")]
-    assert [h.url for h in index.find("sde")] == ["/team?league=sdhl&id=4b32-ebbfwH5fA"]
-    assert [h.url for h in index.find("2019")] == ["/season?league=shl&name=2019%2F2020", "/season?league=shl&name=2018%2F2019", "/season?league=sdhl&name=2019%2F2020"]
+    assert [(h.kind, h.url) for h in index.find("skell")] == [("team", "/shl/team/SAIK")]
+    assert [h.url for h in index.find("sde")] == ["/sdhl/team/4b32-ebbfwH5fA"]
+    assert [h.url for h in index.find("2019")] == ["/shl/season/2019-2020", "/shl/season/2018-2019", "/sdhl/season/2019-2020"]
     assert index.find("   ") == []
 
 

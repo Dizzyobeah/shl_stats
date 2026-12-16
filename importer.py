@@ -126,15 +126,29 @@ class ChampionFinder:
 
 
 class Importer:
-    def __init__(self, store: db.Store, sites: dict[str, LeagueSite], swe: Swehockey, http=requests, pause: float = 0.5) -> None:
+    def __init__(self, store: db.Store, sites: dict[str, LeagueSite], swe: Swehockey, http=requests, pause: float = 0.5,
+                 frontend: tuple[str, str] | None = None) -> None:
         self.store, self.sites, self.swe, self.http, self.pause = store, sites, swe, http, pause
+        self.frontend = frontend  # (url, secret) of the Next.js app, told when a league is refreshed; None for a one-off load
         self.champions = ChampionFinder(sites, swe)
 
     @classmethod
     def connect(cls) -> "Importer":
         store = db.Store(db.connect())
         db.init(store.conn)
-        return cls(store, {k: LeagueSite(v) for k, v in LEAGUES.items()}, Swehockey())
+        url, secret = os.environ.get("APP_URL"), os.environ.get("REVALIDATE_SECRET")
+        return cls(store, {k: LeagueSite(v) for k, v in LEAGUES.items()}, Swehockey(), frontend=(url, secret) if url and secret else None)
+
+    def notify_frontend(self, league: str) -> None:
+        """Tell the frontend a league's data changed, so its cached pages are fetched again. A failure only delays that until the
+        frontend's cache expires (a day), so it is logged, not raised."""
+        if not self.frontend:
+            return
+        url, secret = self.frontend
+        try:
+            self.http.post(f"{url}/api/revalidate", json={"league": league}, headers={"x-revalidate-secret": secret}, timeout=10)
+        except requests.RequestException as e:
+            print(f"{league}: could not tell the frontend to refresh:", repr(e), flush=True)
 
     # ---- standings and logos
     def refresh_active(self, league: str) -> str | None:
@@ -542,6 +556,7 @@ class Importer:
         self.import_profiles(league)
         self.import_game_logs(league)
         self.store.set_state(refresh_key(league))
+        self.notify_frontend(league)
 
 
 class Worker:

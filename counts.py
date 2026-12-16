@@ -1,10 +1,9 @@
 """Pure logic over database rows: the seasons race, title tallies, team matching and career totals. No I/O."""
 from __future__ import annotations
 
-import base64
 import re
 from dataclasses import dataclass, field
-from urllib.parse import urlencode
+from urllib.parse import quote
 import unicodedata
 
 
@@ -72,11 +71,25 @@ class Title:
 @dataclass(frozen=True)
 class TeamAsset:
     colour: str
-    logo: str | None  # data URI, None if missing
+    logo: str | None  # the team's logo route (/logo/<team id>, served from the database), None if it has none
 
     @classmethod
     def from_row(cls, row: dict) -> TeamAsset:
-        return cls(row["colour"], f"data:{row['logo_mime']};base64,{base64.b64encode(row['logo']).decode()}" if row["logo"] else None)
+        return cls(row["colour"], f"/logo/{quote(row['team_id'], safe='')}" if row["has_logo"] else None)
+
+
+# The frontend's routes (web/src/app/[league]/...). A season's name has a slash, so its route uses a dash: 2025/2026 -> 2025-2026.
+def player_link(league: str, uuid: str) -> str:
+    return f"/{league}/player/{quote(uuid, safe='')}"
+
+
+def team_link(league: str, team_id: str, season: str | None = None) -> str:
+    """A club's page; with a season, the page opens that season's players first."""
+    return f"/{league}/team/{quote(team_id, safe='')}" + (f"?season={quote(season, safe='')}" if season else "")
+
+
+def season_link(league: str, name: str) -> str:
+    return f"/{league}/season/{name.replace('/', '-')}"
 
 
 class TeamMatcher:
@@ -244,11 +257,11 @@ class SearchIndex:
     PER_KIND = 8
 
     def __init__(self, players: list[tuple], teams: list[tuple], seasons: list[tuple], labels: dict[str, str] | None = None) -> None:
-        def entry(kind, league, name, params):  # the label names the league: several have the same club name and season
-            return kind, f"{name} ({(labels or {}).get(league, league.upper())})", f"/{kind}?{urlencode({'league': league, **params})}", name
-        self.entries = ([entry("player", lg, name, {"id": uuid}) for lg, uuid, name in players if uuid]
-                        + [entry("team", lg, name, {"id": tid}) for lg, tid, name in teams]
-                        + [entry("season", lg, name, {"name": name}) for lg, name in seasons])
+        def entry(kind, league, name, url):  # the label names the league: several have the same club name and season
+            return kind, f"{name} ({(labels or {}).get(league, league.upper())})", url, name
+        self.entries = ([entry("player", lg, name, player_link(lg, uuid)) for lg, uuid, name in players if uuid]
+                        + [entry("team", lg, name, team_link(lg, tid)) for lg, tid, name in teams]
+                        + [entry("season", lg, name, season_link(lg, name)) for lg, name in seasons])
 
     @staticmethod
     def _fold(text: str) -> str:

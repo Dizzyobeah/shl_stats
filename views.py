@@ -87,7 +87,7 @@ class CareerTable:
 
     def frame(self) -> pd.DataFrame:
         df = pd.DataFrame({head: [get(c) for c in self.careers] for head, get in self.COLUMNS}, columns=[h for h, _ in self.COLUMNS])
-        if self.league:  # a portrait for each player that has one
+        if self.league:  # a leaders table: every league has the column, blank where a player has no portrait
             df.insert(1, "Foto", [self.photos.get(c.uuid, "") for c in self.careers])
         return whole(df)
 
@@ -364,8 +364,9 @@ def cup_sections(rows: list[dict]) -> list[dict]:
 class SeasonView:
     """A season's page: the standings (each club linked to its page) and the SM champion."""
 
-    def __init__(self, league: str, season: str, standings: list[dict], champion: tuple[str, str] | None) -> None:
-        self.league, self.season, self.standings_rows, self.champion = league, season, standings, champion
+    def __init__(self, league: str, season: str, standings: list[dict], champion: tuple[str, str] | None,
+                 assets: dict[str, TeamAsset] | None = None) -> None:
+        self.league, self.season, self.standings_rows, self.champion, self.assets = league, season, standings, champion, assets or {}
 
     def standings(self, grouped: bool | None = None) -> dict:
         """The table; a merged league's season (rows with a group) also shows the Group, each group ranked on its own (`grouped=False`: not)."""
@@ -374,12 +375,18 @@ class SeasonView:
         columns = ["Rank", *(["Group"] if grouped else []), "Team", "GP", "W", "OTW", "L", "OTL", "GF", "GA", "Pts"]
         df = pd.DataFrame([{"Rank": r["rank"], "Group": r.get("grp", ""), "Team": r["team_name"], "GP": r["gp"], "W": r["w"], "OTW": r["otw"],
                             "L": r["l"], "OTL": r["otl"], "GF": r["gf"], "GA": r["ga"], "Pts": r["pts"]} for r in rows], columns=columns)
-        return table(df, {"Team": [team_link(self.league, r["team_id"]) for r in rows]})
+        clubs = [{"text": r["team_name"], "href": team_link(self.league, r["team_id"]), **self._mark(r["team_id"])} for r in rows]
+        return table(df, parts={"Team": clubs})
+
+    def _mark(self, team_id: str) -> dict:
+        """What the frontend draws before a club's name: its logo route, and its colour for the dot a logo-less club gets."""
+        a = self.assets.get(team_id) or TeamAsset.fallback(team_id)
+        return {"logo": a.logo, "colour": a.colour}
 
     def group_tables(self, label: str) -> list[tuple[str, dict]]:
         """One titled table per group ('Hockeyettan Norra'), each ranked on its own; a league without groups has the one table, titled `label`."""
         groups = sorted({r.get("grp", "") for r in self.standings_rows})
-        return [(f"{label} {g}" if g else label, SeasonView(self.league, self.season, [r for r in self.standings_rows if r.get("grp", "") == g], None)
+        return [(f"{label} {g}" if g else label, SeasonView(self.league, self.season, [r for r in self.standings_rows if r.get("grp", "") == g], None, self.assets)
                  .standings(grouped=False)) for g in groups]
 
     def champion_line(self) -> str:

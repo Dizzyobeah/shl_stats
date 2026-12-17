@@ -61,7 +61,7 @@ def test_leader_table_has_a_portrait_column_and_no_profile_column():
     df = SkaterTable([ann], league="shl", photos={"u1": "http://p/1.png"}).frame()
     assert list(df.columns)[:3] == ["Rank", "Foto", "Spelare"] and "Profil" not in df.columns and df.loc[0, "Spelare"] == "Ann"
     assert df.loc[0, "Foto"] == "http://p/1.png"
-    assert "Foto" not in SkaterTable([ann]).frame().columns
+    assert "Foto" not in SkaterTable([ann]).frame().columns  # a player's own page has no league, so no photo column
 
 
 def test_leader_json_links_each_name_to_its_player_page():
@@ -155,7 +155,8 @@ def test_team_roster_links_each_player_and_splits_skaters_from_goalies():
 def test_season_standings_link_each_team_to_its_page_and_name_the_champion():
     view = SeasonView("shl", "2025/2026", [STANDING], ("SAIK", "Skellefteå"))
     out = view.standings()
-    assert out["rows"][0][out["columns"].index("Team")] == {"text": "Skellefteå", "href": "/shl/team/SAIK"}
+    cell = out["rows"][0][out["columns"].index("Team")]
+    assert cell["text"] == "Skellefteå" and cell["href"] == "/shl/team/SAIK"
     assert view.champion_line() == "SM champions: Skellefteå"
     assert SeasonView("shl", "2019/2020", [STANDING], None).champion_line() == "No SM champion (no playoffs, or the final was not decided)"
 
@@ -279,3 +280,13 @@ def test_group_tables_gives_each_group_its_own_titled_table_and_cup_sections_put
     assert [s["title"] for s in out] == ["Slutspel Hockeyettan", "Play Out Hockeyettan"]
     assert [(r["name"], [t["tie"] for t in r["ties"]]) for r in out[0]["rounds"]] == [("Finals", ["F1"]), ("Quarterfinals", ["QF1", "QF2"])]
     assert out[0]["rounds"][0]["ties"][0] == {"tie": "F1", "home": "A", "away": "B", "score": ""}
+
+
+def test_a_standings_team_cell_carries_the_clubs_logo_or_its_colour_when_it_has_no_logo():
+    row = lambda team, rank: {"rank": rank, "team_id": team, "team_name": team, "grp": "", "gp": 1, "w": 1, "otw": 0, "l": 0, "otl": 0, "gf": 2, "ga": 1, "pts": 3}
+    assets = {"A": TeamAsset("#112233", "/logo/A")}
+    view = SeasonView("shl", "2025/2026", [row("A", 1), row("swe:B", 2)], None, assets)
+    cells = [r[1] for r in view.standings()["rows"]]
+    assert cells[0] == {"text": "A", "href": "/shl/team/A", "logo": "/logo/A", "colour": "#112233"}
+    assert cells[1]["logo"] is None and cells[1]["colour"] == TeamAsset.fallback("swe:B").colour and cells[1]["href"] == "/shl/team/swe%3AB"
+    assert view.group_tables("SHL")[0][1]["rows"][0][1]["logo"] == "/logo/A"  # the landing page's tables too

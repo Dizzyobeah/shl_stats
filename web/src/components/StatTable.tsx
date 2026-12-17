@@ -42,13 +42,28 @@ function Value({ cell, column }: { cell: Cell; column: string }) {
   return <>{cell === null ? "" : String(cell)}</>;
 }
 
-// One look for every table: fixed columns (the same width for the same kind of column in every league), every cell left-aligned, rows of
-// one height. A name column takes the wide width; text columns (club lists, rounds) a bit less; the photo column is narrow; numbers are 72px.
-export const WIDTH = { name: 220, text: 260, date: 120, photo: 52, number: 72 };
-const NAME = ["Spelare", "Team"], DATE = ["Säsong", "Datum"], TEXT = ["LAG", "Lag", "Serie", "Match", "Tie", "Home", "Away", "Result", "Hemma", "Borta", "Motstånd", "Arena"];
+// One look for every table: every cell left-aligned, rows at least 40px. Columns never cut a value: numbers, times and results stay on one
+// line in a column wide enough for them and their header; text wraps (a club list, a home/away word) and a row grows to fit it. A table
+// fills its box on a wide screen and scrolls sideways (the name column stays put) when it is narrower than its columns.
+export const WIDTH = { name: 220, text: 260, date: 120, photo: 64, number: 72 };
+const CHAR = 9, PAD = 16; // a 14px figure is about 9px; a cell has 8px padding each side
+const NAME = ["Spelare", "Team"], DATE = ["Säsong", "Datum"], TEXT = ["LAG", "Lag", "Serie", "Match", "Tie", "H/B", "Home", "Away", "Result", "Hemma", "Borta", "Motstånd", "Arena"];
 
-export const columnWidths = (columns: string[]): number[] =>
-  columns.map((c) => (NAME.includes(c) ? WIDTH.name : DATE.includes(c) ? WIDTH.date : TEXT.includes(c) ? WIDTH.text : c === "Foto" ? WIDTH.photo : WIDTH.number));
+// The text a cell shows (a club list joined, a link's text).
+const textOf = (c: Cell): string =>
+  c === null ? "" : Array.isArray(c) ? c.map((l) => l.text).join(", ") : isLink(c) ? c.text : String(c);
+
+// The width of each column: a name, text, date or photo column is fixed by its header; any other column is as wide as its header or its
+// longest value needs (never less than a number column's 72px, so the same numbers line up in every table).
+export const columnWidths = (table: Table): number[] =>
+  table.columns.map((c, i) => {
+    if (NAME.includes(c)) return WIDTH.name;
+    if (DATE.includes(c)) return WIDTH.date;
+    if (TEXT.includes(c)) return WIDTH.text;
+    if (c === "Foto") return WIDTH.photo;
+    const longest = Math.max(c.length, ...table.rows.map((r) => textOf(r[i]).length));
+    return Math.max(WIDTH.number, Math.ceil(longest * CHAR + PAD));
+  });
 
 // The name column sticks on a phone: the name column, else the first link column.
 export const stickColumn = (table: Table): number => {
@@ -56,9 +71,9 @@ export const stickColumn = (table: Table): number => {
   return name >= 0 ? name : table.columns.findIndex((_, i) => table.rows.some((r) => isLink(r[i])));
 };
 
-// The text of a cell, for its tooltip: a long club list is cut to the column, the whole list is on hover.
-export const plainText = (c: Cell): string =>
-  c === null ? "" : Array.isArray(c) ? c.map((l) => l.text).join(", ") : isLink(c) ? c.text : String(c);
+// A value that stays on one line: a number, a time (2331:45), a score (3-0), a date.
+export const isNumeric = (c: Cell): boolean =>
+  typeof c === "number" || (typeof c === "string" && /^[\d\s.,:%+\-/]+$/.test(c));
 
 export function StatTable({ table }: { table: Table }) {
   const [sort, setSort] = useState<{ col: number; desc: boolean } | null>(null);
@@ -66,11 +81,11 @@ export function StatTable({ table }: { table: Table }) {
   const click = (col: number) => setSort((s) => ({ col, desc: s?.col === col ? !s.desc : true }));
   if (!table.rows.length) return null;
   const stick = stickColumn(table);
-  const widths = columnWidths(table.columns);
+  const widths = columnWidths(table);
   const minWidth = widths.reduce((a, b) => a + b, 0);
   return (
     <div className="table fixed">
-      <table style={{ width: minWidth }}>
+      <table style={{ minWidth }}>
         <colgroup>{widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
         <thead>
           <tr>
@@ -85,7 +100,7 @@ export function StatTable({ table }: { table: Table }) {
           {rows.map((row, r) => (
             <tr key={r}>
               {row.map((cell, i) => (
-                <td key={i} className={i === stick ? "stick" : undefined} title={plainText(cell)}>
+                <td key={i} className={[i === stick ? "stick" : "", isNumeric(cell) ? "num" : ""].join(" ").trim() || undefined}>
                   <Value cell={cell} column={table.columns[i]} />
                 </td>
               ))}

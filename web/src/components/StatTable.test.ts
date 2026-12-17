@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnWidths, plainText, sortKey, sortRows, stickColumn } from "./StatTable";
+import { columnWidths, isNumeric, sortKey, sortRows, stickColumn } from "./StatTable";
 import type { Cell } from "@/lib/types";
 
 const rows: Cell[][] = [
@@ -30,9 +30,13 @@ describe("StatTable sorting", () => {
 
 describe("StatTable columns", () => {
   it("gives the same width to the same kind of column in every league: names, text, photo, numbers", () => {
-    expect(columnWidths(["Rank", "Foto", "Spelare", "LAG", "GP"])).toEqual([72, 52, 220, 260, 72]);
-    expect(columnWidths(["Rank", "Team", "GP"])).toEqual([72, 220, 72]);
-    expect(columnWidths(["Säsong", "Serie", "GP"])).toEqual([120, 260, 72]);  // a season and a series fit in their columns
+    expect(columnWidths({ columns: ["Rank", "Foto", "Spelare", "LAG", "GP"], rows: [] })).toEqual([72, 64, 220, 260, 72]);
+    expect(columnWidths({ columns: ["Rank", "Team", "GP"], rows: [] })).toEqual([72, 220, 72]);
+    expect(columnWidths({ columns: ["Säsong", "Serie", "GP"], rows: [] })).toEqual([120, 260, 72]);  // a season and a series fit in their columns
+  });
+  it("sizes a number column to its header or its longest value, so nothing is cut", () => {
+    expect(columnWidths({ columns: ["Resultat", "MIP", "Utfall"], rows: [["1-3", "2331:45", "W"]] })).toEqual([88, 79, 72]);
+    expect(columnWidths({ columns: ["H/B"], rows: [["Hemma"]] })).toEqual([260]);  // home/away is a text column: it wraps
   });
   it("sticks the name column, else the first link column", () => {
     expect(stickColumn({ columns: ["Rank", "Spelare"], rows: [[1, "Ann"]] })).toBe(1);
@@ -40,10 +44,13 @@ describe("StatTable columns", () => {
   });
 });
 
-describe("StatTable cell text", () => {
-  it("gives the whole text of a cell for its tooltip, a club list joined", () => {
-    expect(plainText([{ text: "Piteå HC" }, { text: "Kalix HC" }])).toBe("Piteå HC, Kalix HC");
-    expect(plainText(null)).toBe("");
-    expect(plainText(42)).toBe("42");
+describe("StatTable numbers", () => {
+  it("keeps numbers, times and results on one line, text wraps", () => {
+    expect(isNumeric(42)).toBe(true);
+    expect(isNumeric("2331:45")).toBe(true);
+    expect(isNumeric("3-0")).toBe(true);
+    expect(isNumeric("Hemma")).toBe(false);
+    expect(isNumeric([{ text: "SKE" }])).toBe(false);
+    expect(isNumeric(null)).toBe(false);
   });
 });

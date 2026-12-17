@@ -29,6 +29,12 @@ def test_players_by_team_reads_the_older_layout_with_gtg_and_ties():
     assert [(g.name, g.gpi, g.w, g.l, g.mip) for g in goalies] == [("Alexander Lindberg", 38, 20, 15, 138010)]
 
 
+def test_players_by_team_reads_the_short_skater_layout_of_ndhl():
+    skater = row(1, 26, "Koka, Iveta", "LW", 18, 17, 21, 38, 10, 1, 1, 0)
+    skaters, _ = swehockey.players_by_team('<a id="AIK"> </a><table>' + skater + "</table>")
+    assert skaters == [SweSkater("AIK", "Iveta Koka", gp=18, tp=38, g=17, a=21, pim=10, gwg=1, ppg=1)]
+
+
 def test_standings_skip_spacers_and_stop_before_home_table():
     head = row("RK", "Team", "GP", "W", "T", "L", "GF:GA (GD)", "GD", "TP", "OTW", "OTL", "GWSW", "GWSL")
     page = ("<table>" + row("Standings") + head + row(1, "Brynäs IF", 28, 22, 5, 1, "101:36 (65)", 65, 72, 0, 3, 1, 1) + row("")

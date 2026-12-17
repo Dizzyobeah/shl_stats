@@ -195,7 +195,7 @@ def test_swehockey_only_leagues_pick_their_regular_season_series_by_name():
 
 def test_every_league_has_a_label_and_a_title_for_the_pages():
     from models import SWE_LEAGUES
-    assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 10
+    assert len({lg.label for lg in SWE_LEAGUES.values()}) == len(SWE_LEAGUES) == 12
     assert all(k == lg.key and lg.title and lg.entry.startswith("/ScheduleAndResults/") for k, lg in SWE_LEAGUES.items())
 
 
@@ -271,3 +271,29 @@ def test_series_read_as_stages_of_their_own_are_grouped_by_kind_and_leave_out_th
                                                                 "qualification": [6, 7], "final": [8]}
     assert set(ha.extra_kinds) == {"final", "direktkval", "direktkval_playoff", "playout", "qualification"}
     assert SWE_LEAGUES["ndhl_norra"].extra_kinds == ()  # Hockeyettan's qualifiers and playoffs stay unread (see the ponytail note)
+
+
+def test_ndhl_and_u19_dam_are_merged_like_hockeyettan_with_their_groups_as_legacy_leagues():
+    from models import SWE_LEAGUES, extra_series, series_kind
+    for key, norra, sodra in (("ndhl", "Dam HockeyAllsvenskan Norra", "Dam HockeyAllsvenskan Södra"), ("u19", "U19 Dam Nationell Norra", "U19 Dam Nationell Södra")):
+        lg = SWE_LEAGUES[key]
+        assert lg.regular.match(norra) and not lg.regular.match(sodra) and "regular" in lg.extra_kinds and not lg.series_menu
+        assert series_kind(sodra) == "regular" and extra_series([(1, norra), (2, sodra)], lg.extra_kinds, {1}) == {"regular": [2]}
+        assert sorted(x.key for x in SWE_LEAGUES.values() if x.parent == key) == [f"{key}_norra", f"{key}_sodra"]
+    assert SWE_LEAGUES["ndhl_sodra"].regular.match("NDHL Södra") and SWE_LEAGUES["ndhl"].regular.match("NDHL Norra")
+
+
+def test_ndhl_reads_its_slutspel_as_playoffs_and_the_sdhl_qualifier_as_a_stage():
+    from models import SWE_LEAGUES, series_kind
+    nd = SWE_LEAGUES["ndhl"]
+    menu = [(f"/x/{i}", n) for i, n in enumerate(["Dam HockeyAllsvenskan Norra", "Dam HockeyAllsvenskan Södra", "Dam HockeyAllsvenskan Slutspel"], 1)]
+    assert nd.series(menu)["playoff"] == 3
+    assert series_kind("NDHL Slutspel") == "playoff" and series_kind("U19 Dam Nationell Slutspel") == "playoff"
+    assert all(series_kind(n) == "qualification" for n in ("Förkval & Play Off till SDHL", "Förkval inför play off till SDHL"))
+    assert "qualification" in nd.extra_kinds and SWE_LEAGUES["u19"].playoff.match("U19 SM Slutspel")
+
+
+def test_u19_playoffs_are_found_under_the_names_swehockey_has_used():
+    from models import SWE_LEAGUES, series_kind
+    menu = [(f"/x/{i}", n) for i, n in enumerate(["U19 Dam Nationell Norra", "U19 Dam Nationell Södra", "Damjuniorslutspelet Norr/Öst", "Damjuniorslutspelet (1-4 och 5-8)"], 1)]
+    assert SWE_LEAGUES["u19"].series(menu)["playoff"] == 4 and series_kind("Damjuniorslutspelet (1-4 och 5-8)") == "playoff"

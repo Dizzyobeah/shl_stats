@@ -806,11 +806,11 @@ def test_worker_queues_only_the_leagues_whose_refresh_is_due_and_looks_once_an_h
     clock = [NOW]
     w = Worker(RecordingImporter(store), "w1", now=lambda: clock[0])
     w.schedule()
-    assert [j["league"] for j in store.jobs] == ["sdhl", "hockeyallsvenskan", "hockeyettan", "hockeyettan_norra", "hockeyettan_sodra", "hockeyettan_ostra", "hockeyettan_vastra", "ndhl_norra", "ndhl_sodra",
-                                                 "u19_norra", "u19_sodra"]  # SHL refreshed 2 hours ago: not due; the others never were
+    assert [j["league"] for j in store.jobs] == ["sdhl", "hockeyallsvenskan", "hockeyettan", "hockeyettan_norra", "hockeyettan_sodra", "hockeyettan_ostra", "hockeyettan_vastra", "ndhl", "ndhl_norra", "ndhl_sodra",
+                                                 "u19", "u19_norra", "u19_sodra"]  # SHL refreshed 2 hours ago: not due; the others never were
     clock[0] = NOW + timedelta(minutes=30)
     w.schedule()
-    assert len(store.jobs) == 11  # not looked at again within the hour
+    assert len(store.jobs) == 13  # not looked at again within the hour
 
 
 def test_worker_runs_one_queued_league_and_marks_the_job_done_or_failed_without_stopping():

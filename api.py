@@ -75,7 +75,7 @@ def title_kinds(league: str) -> list[str]:
 def menu() -> dict:
     """The menus: every league with its label, its stages, its title kinds and whether it has a series menu. Static (no database), so the
     frontend keeps a copy (web/src/generated/menu.json, `python api.py menu`) and its menus are prerendered."""
-    return {"leagues": [{"key": k, "label": label, "series_menu": k in SWE_LEAGUES, "parent": SWE_LEAGUES[k].parent if k in SWE_LEAGUES else None, "titles": title_kinds(k),
+    return {"leagues": [{"key": k, "label": label, "series_menu": k in SWE_LEAGUES and SWE_LEAGUES[k].series_menu, "parent": SWE_LEAGUES[k].parent if k in SWE_LEAGUES else None, "titles": title_kinds(k),
                          "stages": [{"key": st, "label": STAGE_LABELS[st]} for st in league_stages(k)]} for k, label in LEAGUE_LABELS.items()]}
 
 

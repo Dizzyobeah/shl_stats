@@ -201,6 +201,12 @@ def test_series_menu_only_for_swehockey_leagues(client):
     assert http.get("/shl/series").status_code == 404
 
 
+def test_hockeyettan_has_no_series_menu_so_its_menu_is_the_same_as_shls(client):
+    http, _ = client()
+    menu = {lg["key"]: lg["series_menu"] for lg in http.get("/meta").json()["leagues"]}
+    assert menu["hockeyettan"] is False and menu["hockeyallsvenskan"] is True  # the series page itself is hidden by the web app (its menu flag)
+
+
 def test_games_default_to_the_newest_season_and_first_team_by_name(client):
     game = GameRecord("g", "2026-01-01", "A", "B", home_goals=3, away_goals=2, decided_in="ot", venue="Arena", attendance=8000)
     http, store = client(ready=True, game_seasons=["2025/2026", "2024/2025"], league_teams={"A": "Alpha", "B": "Beta"}, team_games=[game])

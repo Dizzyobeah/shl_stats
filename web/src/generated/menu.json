@@ -82,7 +82,7 @@
     {
       "key": "hockeyettan",
       "label": "Hockeyettan",
-      "series_menu": true,
+      "series_menu": false,
       "parent": null,
       "titles": [
         "winners"

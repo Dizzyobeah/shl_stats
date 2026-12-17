@@ -36,8 +36,7 @@ function NavView({ path }: { path: string }) {
   const [, first = "", second = ""] = path.split("/");
   const current = findLeague(first) ?? LEAGUES[0];
   const section = findLeague(first) ? second : "";
-  const top = current.parent ?? current.key; // a legacy league is listed under its parent, which stays highlighted
-  const family = LEAGUES.filter((l) => l.key === top || l.parent === top); // the parent and its legacy leagues
+  const top = current.parent ?? current.key; // a legacy league (a Hockeyettan group's old page) stays under its parent, which stays highlighted
   const sections = SECTIONS.filter((s) => s.path !== "series" || current.series_menu);
   const keep = (key: string) => {
     const target = findLeague(key)!;
@@ -56,17 +55,6 @@ function NavView({ path }: { path: string }) {
           ))}
         </nav>
       </div>
-      {family.length > 1 && (
-        <div className="row">
-          <nav className="pills" aria-label="Legacy groups">
-            {family.map((l) => (
-              <Link key={l.key} href={keep(l.key)} className="pill" aria-current={l.key === current.key && first !== "search" ? "page" : undefined}>
-                {l.parent ? l.label : `${l.label} (Norra + Södra)`}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      )}
       <div className="row">
         <nav className="pills" aria-label="Section">
           {sections.map((s) => (

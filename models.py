@@ -85,6 +85,7 @@ class SweLeague:
     playoff: re.Pattern | None = None
     extra_kinds: tuple[str, ...] = ()  # series kinds read as stages of their own (see extra_series)
     parent: str | None = None  # the league whose submenu this one is listed in (Hockeyettan's legacy groups)
+    series_menu: bool = True  # a 'Series menu' section; off where the menu is kept as SHL's (Hockeyettan). Its data stays either way
 
     @property
     def heading(self) -> str:
@@ -97,9 +98,9 @@ class SweLeague:
 
 
 def _swe(key: str, label: str, title: str, since: str, entry: int, regular: str, playoff: str | None = None, extra_kinds: tuple[str, ...] = (),
-         parent: str | None = None) -> SweLeague:
+         parent: str | None = None, series_menu: bool = True) -> SweLeague:
     return SweLeague(key, label, title, since, f"/ScheduleAndResults/Overview/{entry}", re.compile(regular, re.I),
-                     re.compile(playoff, re.I) if playoff else None, extra_kinds, parent)
+                     re.compile(playoff, re.I) if playoff else None, extra_kinds, parent, series_menu)
 
 
 # What a series of a season's menu is, by name (first match wins). HockeyAllsvenskan's menu changed often: until 2008/09 "Playoff till
@@ -144,7 +145,7 @@ SWE_LEAGUES = {lg.key: lg for lg in (
     # ponytail: Norra and Södra are one league: Norra is the regular season here, Södra is read as a second regular series (extra_kinds), and a
     # season without both groups is not read (swehockey.league_seasons)
     _swe("hockeyettan", "Hockeyettan", "Hockeyettan (men, tier 3; Norra and Södra as one)", "2014/15", 21043, r"(ATG )?Hockey ?ettan Norra$",
-         r"(Slutspel Hockeyettan|Hockeyettan Slutspel Norra)$", extra_kinds=("playout", "regular", "playoff")),
+         r"(Slutspel Hockeyettan|Hockeyettan Slutspel Norra)$", extra_kinds=("playout", "regular", "playoff"), series_menu=False),
     # Hockeyettan's groups as they were played, each a league of its own, listed under Hockeyettan (parent)
     *(_swe(f"hockeyettan_{k}", f"Hockeyettan {g}", f"Hockeyettan {g} (men, tier 3; legacy)", "2014/15", 21043, rf"(ATG )?Hockey ?ettan {g}$", parent="hockeyettan")
       for k, g in (("norra", "Norra"), ("sodra", "Södra"), ("ostra", "Östra"), ("vastra", "Västra"))),

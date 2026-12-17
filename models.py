@@ -85,6 +85,7 @@ class SweLeague:
     playoff: re.Pattern | None = None
     extra_kinds: tuple[str, ...] = ()  # series kinds read as stages of their own (see extra_series)
     parent: str | None = None  # the league whose submenu this one is listed in (Hockeyettan's legacy groups)
+    playoff_seasons: bool = False  # a season with a playoff series but no regular series is read too (U19 Dam's cups before 2026/27)
     series_menu: bool = True  # a 'Series menu' section; off where the menu is kept as SHL's (Hockeyettan). Its data stays either way
 
     @property
@@ -98,9 +99,9 @@ class SweLeague:
 
 
 def _swe(key: str, label: str, title: str, since: str, entry: int, regular: str, playoff: str | None = None, extra_kinds: tuple[str, ...] = (),
-         parent: str | None = None, series_menu: bool = True) -> SweLeague:
+         parent: str | None = None, series_menu: bool = True, playoff_seasons: bool = False) -> SweLeague:
     return SweLeague(key, label, title, since, f"/ScheduleAndResults/Overview/{entry}", re.compile(regular, re.I),
-                     re.compile(playoff, re.I) if playoff else None, extra_kinds, parent, series_menu)
+                     re.compile(playoff, re.I) if playoff else None, extra_kinds, parent, playoff_seasons=playoff_seasons, series_menu=series_menu)
 
 
 # What a series of a season's menu is, by name (first match wins). HockeyAllsvenskan's menu changed often: until 2008/09 "Playoff till
@@ -111,10 +112,10 @@ SERIES_KINDS = (
     ("final", re.compile(r"(HockeyAllsvenska finalen|Final\b.*HockeyAllsvensk|Finalen)", re.I)),
     ("direktkval_playoff", re.compile(r"(Play ?Off inför direktkval|Slutspel inför Direktkval)", re.I)),
     ("direktkval", re.compile(r".*direktkval", re.I)),
-    ("playoff", re.compile(r"(Slutspel HockeyAllsvenskan|(HA )?Slutspelsserien|PlayOff-serien|Playoff till Kvalserien|Slutspel Hockeyettan|Hockeyettan Slutspel (Norra|Södra|Finalen))$", re.I)),
+    ("playoff", re.compile(r"(Slutspel HockeyAllsvenskan|(HA )?Slutspelsserien|PlayOff-serien|Playoff till Kvalserien|Slutspel Hockeyettan|Hockeyettan Slutspel (Norra|Södra|Finalen)|(NDHL|Dam HockeyAllsvenskan|U19 Dam( Nationell)?|U19 SM) Slutspel|Damjuniorslutspelet( \(1-4 och 5-8\))?|U20 Cupen Slutspel|Juniorcupen Slutspel)$", re.I)),
     ("playout", re.compile(r"Play Out", re.I)),
-    ("qualification", re.compile(r"(Kval till|Förkval till|Kvalserien)", re.I)),
-    ("regular", re.compile(r"(HockeyAllsvenskan|Allsvenskan.*|SuperAllsvenskan|(ATG )?Hockey ?ettan (Norra|Södra))$", re.I)),
+    ("qualification", re.compile(r"(Kval till|Förkval (till|inför|&)|Kvalserien)", re.I)),
+    ("regular", re.compile(r"(HockeyAllsvenskan|Allsvenskan.*|SuperAllsvenskan|(ATG )?Hockey ?ettan (Norra|Södra)|(NDHL|Dam HockeyAllsvenskan|U19 Dam Nationell) (Norra|Södra))$", re.I)),
 )
 SERIES_KIND_LABEL = {"regular": "Regular season", "playoff": "Playoffs", "final": "Final", "direktkval": "Direct qualification to SHL",
                      "direktkval_playoff": "Play-off for direct qualification to SHL", "playout": "Play out", "qualification": "Qualification",
@@ -149,10 +150,18 @@ SWE_LEAGUES = {lg.key: lg for lg in (
     # Hockeyettan's groups as they were played, each a league of its own, listed under Hockeyettan (parent)
     *(_swe(f"hockeyettan_{k}", f"Hockeyettan {g}", f"Hockeyettan {g} (men, tier 3; legacy)", "2014/15", 21043, rf"(ATG )?Hockey ?ettan {g}$", parent="hockeyettan")
       for k, g in (("norra", "Norra"), ("sodra", "Södra"), ("ostra", "Östra"), ("vastra", "Västra"))),
-    _swe("ndhl_norra", "NDHL Norra", "NDHL Norra (women, tier 2; Dam HockeyAllsvenskan until 2026)", "2021/22", 20958, r"(NDHL|Dam HockeyAllsvenskan) Norra$"),
-    _swe("ndhl_sodra", "NDHL Södra", "NDHL Södra (women, tier 2; Dam HockeyAllsvenskan until 2026)", "2021/22", 20959, r"(NDHL|Dam HockeyAllsvenskan) Södra$"),
-    _swe("u19_norra", "U19 Dam Norra", "U19 Dam Nationell Norra (women, juniors)", "2026/27", 21000, r"U19 Dam Nationell Norra$"),
-    _swe("u19_sodra", "U19 Dam Södra", "U19 Dam Nationell Södra (women, juniors)", "2026/27", 21001, r"U19 Dam Nationell Södra$"),
+    # NDHL and U19 Dam are built like Hockeyettan: Norra and Södra as one league, each group also a legacy league under it
+    *(item for key, label, title, since, entry, name, groups, playoff, qual in (
+        ("ndhl", "NDHL", "NDHL (women, tier 2; Norra and Södra as one; Dam HockeyAllsvenskan until 2026)", "2021/22", 20958, r"(NDHL|Dam HockeyAllsvenskan)", {"norra": 20958, "sodra": 20959},
+         r"(NDHL|Dam HockeyAllsvenskan) Slutspel$", ("qualification",)),  # before 2025/26 only the qualifier to the SDHL was played
+        ("u19", "U19 Dam", "U19 Dam Nationell (women, juniors; Norra and Södra as one)", "2021/22", 21000, r"U19 Dam Nationell", {"norra": 21000, "sodra": 21001},
+         r"(U19 (Dam( Nationell)?|SM) Slutspel|Damjuniorslutspelet( \(1-4 och 5-8\))?|U20 Cupen Slutspel|Juniorcupen Slutspel)$", ()),
+        # ponytail: before 2026/27 the juniors played cups, read as playoffs only (the regional cup series are not read); 2026/27's own
+        # playoff name is not known yet
+    ) for item in (
+        _swe(key, label, title, since, entry, rf"{name} Norra$", playoff, extra_kinds=("regular",) + qual, series_menu=False, playoff_seasons=key == "u19"),
+        *(_swe(f"{key}_{k}", f"{label} {k.capitalize().replace('Sodra', 'Södra')}", f"{label} {k.capitalize().replace('Sodra', 'Södra')} (legacy)", since, e,
+               rf"{name} {k.capitalize().replace('Sodra', 'Södra')}$", parent=key) for k, e in groups.items()))),
 )}
 
 

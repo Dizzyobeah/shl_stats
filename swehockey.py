@@ -26,7 +26,9 @@ GOALIE = ("rk", "no", "name", "gpt", "gp", "gpi", "mip", "ga", "svs", "sog", "sv
 # Seasons up to 2008/09 (HockeyAllsvenskan 2005/06-2007/08) add games-tied-goals (GTG) for skaters and ties (T) for goalies.
 SKATER_OLD = SKATER[:13] + ("gtg",) + SKATER[13:]
 GOALIE_OLD = GOALIE[:14] + ("t",) + GOALIE[14:]
-LAYOUTS = (SKATER, SKATER_OLD, GOALIE, GOALIE_OLD)
+# The women's second tier (NDHL / Dam HockeyAllsvenskan) lists no +/-, shots or faceoffs.
+SKATER_SHORT = ("rk", "no", "name", "pos", "gp", "g", "a", "tp", "pim", "gwg", "ppg", "shg")
+LAYOUTS = (SKATER, SKATER_OLD, SKATER_SHORT, GOALIE, GOALIE_OLD)
 
 
 @dataclass(frozen=True)
@@ -89,7 +91,8 @@ class Swehockey:
         ponytail: leagues that share a competition (the two groups) each read its season pages again."""
         first = int(league.since[:4])  # seasons by their first year
         both = lambda v: "regular" not in league.extra_kinds or extra_series(v["series"], ("regular",), {v["regular"]})  # a merged league needs every group
-        return {k: v for k, v in self._seasons(league.entry, league.series, skip).items() if v["regular"] and both(v) and int(k[:4]) >= first}
+        keep = lambda v: v["regular"] and both(v) or league.playoff_seasons and v["playoff"]
+        return {k: v for k, v in self._seasons(league.entry, league.series, skip).items() if keep(v) and int(k[:4]) >= first}
 
     def _seasons(self, entry: str, pick, skip: set[str]) -> dict[str, dict]:
         out = {}

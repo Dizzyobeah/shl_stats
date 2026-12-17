@@ -179,10 +179,33 @@
       ]
     },
     {
+      "key": "ndhl",
+      "label": "NDHL",
+      "series_menu": false,
+      "parent": null,
+      "titles": [
+        "winners"
+      ],
+      "stages": [
+        {
+          "key": "regular",
+          "label": "Regular season"
+        },
+        {
+          "key": "playoffs",
+          "label": "Playoffs"
+        },
+        {
+          "key": "qualification",
+          "label": "Qualification"
+        }
+      ]
+    },
+    {
       "key": "ndhl_norra",
       "label": "NDHL Norra",
       "series_menu": true,
-      "parent": null,
+      "parent": "ndhl",
       "titles": [
         "winners"
       ],
@@ -201,6 +224,25 @@
       "key": "ndhl_sodra",
       "label": "NDHL Södra",
       "series_menu": true,
+      "parent": "ndhl",
+      "titles": [
+        "winners"
+      ],
+      "stages": [
+        {
+          "key": "regular",
+          "label": "Regular season"
+        },
+        {
+          "key": "playoffs",
+          "label": "Playoffs"
+        }
+      ]
+    },
+    {
+      "key": "u19",
+      "label": "U19 Dam",
+      "series_menu": false,
       "parent": null,
       "titles": [
         "winners"
@@ -220,7 +262,7 @@
       "key": "u19_norra",
       "label": "U19 Dam Norra",
       "series_menu": true,
-      "parent": null,
+      "parent": "u19",
       "titles": [
         "winners"
       ],
@@ -239,7 +281,7 @@
       "key": "u19_sodra",
       "label": "U19 Dam Södra",
       "series_menu": true,
-      "parent": null,
+      "parent": "u19",
       "titles": [
         "winners"
       ],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnWidths, isNumeric, sortKey, sortRows, stickColumn } from "./StatTable";
+import { columnWidths, isNumeric, rowZone, sortKey, sortRows, stickColumn } from "./StatTable";
 import type { Cell } from "@/lib/types";
 
 const rows: Cell[][] = [
@@ -52,5 +52,13 @@ describe("StatTable numbers", () => {
     expect(isNumeric("Hemma")).toBe(false);
     expect(isNumeric([{ text: "SKE" }])).toBe(false);
     expect(isNumeric(null)).toBe(false);
+  });
+});
+
+describe("StatTable zones", () => {
+  it("marks a row with the zone of its club cell, and leaves a row outside every zone unmarked", () => {
+    expect(rowZone([7, { text: "Luleå", zone: "qualify" }, 20])).toBe("zone-qualify");
+    expect(rowZone([1, { text: "Frölunda", zone: "final" }])).toBe("zone-final");
+    expect(rowZone([11, { text: "Örebro" }, 3])).toBeUndefined();
   });
 });

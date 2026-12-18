@@ -83,7 +83,7 @@ def test_a_leagues_landing_page_is_its_cup_trees_then_one_table_per_group_of_the
     out = http.get("/hockeyettan/standings").json()
     assert out["season"] == "2025/2026" and out["ready"] and out["source"] == "https://www.hockeyettan.se/tabeller/"
     assert [(s["title"], "rounds" in s) for s in out["sections"]] == [("Slutspel Hockeyettan", True), ("Hockeyettan Norra", False), ("Hockeyettan Södra", False)]
-    assert out["sections"][1]["table"]["rows"][0][1] == {"text": "Skellefteå", "href": "/hockeyettan/team/SAIK", "logo": "/logo/SAIK", "colour": "#123"}
+    assert out["sections"][1]["table"]["rows"][0][1] == {"text": "Skellefteå", "href": "/hockeyettan/team/SAIK", "logo": "/logo/SAIK", "colour": "#123", "zone": "final"}
     assert ("season_standings", ("hockeyettan", "2025/2026")) in store.calls and ("cup_rows", ("hockeyettan", "2025/2026")) in store.calls
     http, _ = client(ready=True, active_season=None, newest_season="2024/2025", season_standings=[STANDING], cup_rows=[])  # no active season: the newest
     out = http.get("/shl/standings").json()
@@ -171,7 +171,7 @@ def test_season_page_has_linked_standings_the_champion_and_for_swehockey_leagues
     http, _ = client(season_standings=[STANDING], season_champion=("SAIK", "Skellefteå"))
     out = http.get("/shl/season", params={"name": "2025/2026"}).json()
     assert out["champion_line"] == "SM champions: Skellefteå" and out["series"] is None
-    assert out["standings"]["rows"][0][1] == {"text": "Skellefteå", "href": "/shl/team/SAIK", "logo": None, "colour": TeamAsset.fallback("SAIK").colour}
+    assert out["standings"]["rows"][0][1] == {"text": "Skellefteå", "href": "/shl/team/SAIK", "logo": None, "colour": TeamAsset.fallback("SAIK").colour, "zone": "final"}
     menu = [{"season": "2025/2026", "series_id": 1, "name": "HockeyAllsvenskan"}]
     http, _ = client(season_standings=[STANDING], season_champion=None, seasons=[{"name": "2025/2026", "swe_regular": 1, "swe_playoff": None}], swe_series=menu)
     out = http.get("/hockeyallsvenskan/season", params={"name": "2025/2026"}).json()

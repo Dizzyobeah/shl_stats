@@ -297,3 +297,18 @@ def test_u19_playoffs_are_found_under_the_names_swehockey_has_used():
     from models import SWE_LEAGUES, series_kind
     menu = [(f"/x/{i}", n) for i, n in enumerate(["U19 Dam Nationell Norra", "U19 Dam Nationell Södra", "Damjuniorslutspelet Norr/Öst", "Damjuniorslutspelet (1-4 och 5-8)"], 1)]
     assert SWE_LEAGUES["u19"].series(menu)["playoff"] == 4 and series_kind("Damjuniorslutspelet (1-4 och 5-8)") == "playoff"
+
+
+def test_the_zone_of_a_place_follows_the_rulebook_of_its_season():
+    from models import zone_of
+    assert [zone_of("shl", "2025/2026", r) for r in (1, 6, 7, 10, 11, 12, 13, 14)] == ["final", "final", "qualify", "qualify", None, None, "playout", "playout"]
+    assert [zone_of("sdhl", "2025/2026", r) for r in (8, 9, 10)] == ["final", "playout", "playout"]
+    assert [zone_of("hockeyettan", "2025/2026", r) for r in (6, 7, 18, 19, 20)] == ["final", "qualify", None, "playout", "playout"]
+    assert [zone_of("ndhl", "2025/2026", r) for r in (4, 5)] == ["final", "playout"]
+
+
+def test_a_season_before_the_rulebook_and_a_legacy_group_have_no_zones():
+    from models import zone_of
+    assert zone_of("shl", "2024/2025", 1) is None
+    assert zone_of("hockeyettan_norra", "2025/2026", 1) is None
+    assert zone_of("u19", "2025/2026", 1) is None

@@ -166,6 +166,43 @@ SWE_LEAGUES = {lg.key: lg for lg in (
 
 
 @dataclass(frozen=True)
+class Zone:
+    """The places `first`..`last` of a regular-season table and what they go to: `final` (the playoffs or cup), `qualify` (a play-in or a
+    qualifier) or `playout` (a play-out or a drop to a lower league)."""
+    first: int
+    last: int
+    kind: str
+
+
+@dataclass(frozen=True)
+class ZoneRule:
+    """The zones of a league from `since` (a season name, '2025/2026') until a later rule takes over."""
+    since: str
+    zones: tuple[Zone, ...]
+
+
+# The zones of each league's regular-season table, from the national rulebook (Seriebestämmelser 2025/2026, pages 5-19). Groups are ranked
+# on their own. Only the seasons the rulebook covers are marked: an earlier season's format is not known here.
+# ponytail: Hockeyettan Norra has 19 clubs in 2026/2027 with its play-out between places 18 and 19 (a press notice, not the rulebook yet);
+# add that rule when the 2026/27 rulebook can be read. Legacy groups and U19 Dam (a cup) have no zones.
+ZONE_RULES: dict[str, tuple[ZoneRule, ...]] = {
+    "shl": (ZoneRule("2025/2026", (Zone(1, 6, "final"), Zone(7, 10, "qualify"), Zone(13, 14, "playout"))),),
+    "hockeyallsvenskan": (ZoneRule("2025/2026", (Zone(1, 6, "final"), Zone(7, 10, "qualify"), Zone(13, 14, "playout"))),),
+    "sdhl": (ZoneRule("2025/2026", (Zone(1, 8, "final"), Zone(9, 10, "playout"))),),
+    "hockeyettan": (ZoneRule("2025/2026", (Zone(1, 6, "final"), Zone(7, 10, "qualify"), Zone(19, 20, "playout"))),),
+    "ndhl": (ZoneRule("2025/2026", (Zone(1, 4, "final"), Zone(5, 6, "playout"))),),
+}
+
+
+def zone_of(league: str, season: str, rank: int) -> str | None:
+    """The zone a place of a league's season is in (its kind), or None when no rule covers the season or the place."""
+    rules = [r for r in ZONE_RULES.get(league, ()) if r.since <= season]
+    if not rules:
+        return None
+    return next((z.kind for z in max(rules, key=lambda r: r.since).zones if z.first <= rank <= z.last), None)
+
+
+@dataclass(frozen=True)
 class CupTie:
     """One tie of a series' playoff tree (Swehockey's overview): its round, name, the two sides (a team, or what the side waits for, 'Rk #7 in
     Hockeyettan Södra') and the series score once played ('2 - 1')."""

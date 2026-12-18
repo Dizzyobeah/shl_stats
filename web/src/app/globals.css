@@ -9,6 +9,9 @@
   --ink: #0a1317;
   --on-ink: #ffffff;
   --accent: #0064e0;
+  --zone-final: #1a8c4a;
+  --zone-qualify: #0064e0;
+  --zone-playout: #d93025;
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -20,6 +23,9 @@
   --ink: #ffffff;
   --on-ink: #0a1317;
   --accent: #4599ff;
+  --zone-final: #3fbf6a;
+  --zone-qualify: #4599ff;
+  --zone-playout: #ff6b5e;
   color-scheme: dark;
 }
 
@@ -70,6 +76,10 @@ header .pills { flex-wrap: nowrap; margin: 0; }
 .table th, .table td { padding: 6px 8px; border-bottom: 1px solid var(--hair); text-align: left; overflow-wrap: anywhere; }
 .table th { white-space: nowrap; }
 .table td.num { white-space: nowrap; }
+/* A standings place in a zone: a bar on the row's left edge (green: the finals, blue: a play-in or qualifier, red: a play-out or drop). */
+.table tr.zone-final > td:first-child { box-shadow: inset 4px 0 0 var(--zone-final); }
+.table tr.zone-qualify > td:first-child { box-shadow: inset 4px 0 0 var(--zone-qualify); }
+.table tr.zone-playout > td:first-child { box-shadow: inset 4px 0 0 var(--zone-playout); }
 .table th { position: sticky; top: 0; background: var(--surface); color: var(--mute); font-weight: 500; cursor: pointer; user-select: none; }
 .table th[aria-sort] { color: var(--fg); }
 .table td { font-variant-numeric: tabular-nums; }

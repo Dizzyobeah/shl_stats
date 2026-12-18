@@ -1,8 +1,7 @@
-.venv
-.git
-__pycache__
-tests
-data
-*.md
-.vscode
-web
+# The Python image (the API and the importer) needs only the modules, schema.sql, migrations/ and requirements.txt:
+# exclude everything, then add those back.
+*
+!*.py
+!schema.sql
+!migrations
+!requirements.txt

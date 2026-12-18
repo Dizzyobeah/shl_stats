@@ -1,4 +1,12 @@
 node_modules
 .next
 npm-debug.log
-README.md
+# Not needed to build or serve the app: docs, the browser tests and their output, coverage, local env files and logs
+*.md
+e2e
+test-results
+playwright-report
+coverage
+.env*
+*.log
+.DS_Store

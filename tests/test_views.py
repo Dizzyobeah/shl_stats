@@ -287,6 +287,22 @@ def test_a_standings_team_cell_carries_the_clubs_logo_or_its_colour_when_it_has_
     assets = {"A": TeamAsset("#112233", "/logo/A")}
     view = SeasonView("shl", "2025/2026", [row("A", 1), row("swe:B", 2)], None, assets)
     cells = [r[1] for r in view.standings()["rows"]]
-    assert cells[0] == {"text": "A", "href": "/shl/team/A", "logo": "/logo/A", "colour": "#112233"}
+    assert cells[0] == {"text": "A", "href": "/shl/team/A", "logo": "/logo/A", "colour": "#112233", "zone": "final"}
     assert cells[1]["logo"] is None and cells[1]["colour"] == TeamAsset.fallback("swe:B").colour and cells[1]["href"] == "/shl/team/swe%3AB"
     assert view.group_tables("SHL")[0][1]["rows"][0][1]["logo"] == "/logo/A"  # the landing page's tables too
+
+
+def test_a_standings_club_carries_the_zone_of_its_place_in_its_season():
+    row = lambda team, rank: {"rank": rank, "team_id": team, "team_name": team, "grp": "", "gp": 1, "w": 1, "otw": 0, "l": 0, "otl": 0, "gf": 2, "ga": 1, "pts": 3}
+    rows = [row(f"T{i}", i) for i in range(1, 15)]
+    cells = [r[1] for r in SeasonView("shl", "2025/2026", rows, None).standings()["rows"]]
+    assert [c.get("zone") for c in cells] == ["final"] * 6 + ["qualify"] * 4 + [None, None] + ["playout"] * 2
+    assert "zone" not in SeasonView("shl", "2024/2025", rows, None).standings()["rows"][0][1]
+
+
+def test_a_merged_league_marks_each_group_on_its_own_ranks():
+    row = lambda team, rank, grp: {"rank": rank, "team_id": team, "team_name": team, "grp": grp, "gp": 1, "w": 1, "otw": 0, "l": 0, "otl": 0, "gf": 2, "ga": 1, "pts": 3}
+    rows = [row(f"{g}{i}", i, g) for g in ("Norra", "Södra") for i in range(1, 21)]
+    cells = [r[2] for r in SeasonView("hockeyettan", "2025/2026", rows, None).standings()["rows"]]
+    one = ["final"] * 6 + ["qualify"] * 4 + [None] * 8 + ["playout"] * 2
+    assert [c.get("zone") for c in cells] == one * 2

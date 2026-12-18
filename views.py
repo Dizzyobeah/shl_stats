@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from counts import GoalieBook, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title, player_link, team_link
-from models import LEAGUES, SERIES_KIND_LABEL, SWE_LEAGUES, GameRecord, GoalieGame, SkaterGame, series_kind
+from models import LEAGUES, SERIES_KIND_LABEL, SWE_LEAGUES, GameRecord, GoalieGame, SkaterGame, series_kind, zone_of
 
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
 LEAGUE_LABELS = {"shl": "SHL", "sdhl": "SDHL"} | {k: lg.label for k, lg in SWE_LEAGUES.items()}  # the league menu, in this order
@@ -376,8 +376,13 @@ class SeasonView:
         columns = ["Rank", *(["Group"] if grouped else []), "Team", "GP", "W", "OTW", "L", "OTL", "GF", "GA", "Pts"]
         df = pd.DataFrame([{"Rank": r["rank"], "Group": r.get("grp", ""), "Team": r["team_name"], "GP": r["gp"], "W": r["w"], "OTW": r["otw"],
                             "L": r["l"], "OTL": r["otl"], "GF": r["gf"], "GA": r["ga"], "Pts": r["pts"]} for r in rows], columns=columns)
-        clubs = [{"text": r["team_name"], "href": team_link(self.league, r["team_id"]), **self._mark(r["team_id"])} for r in rows]
+        clubs = [{"text": r["team_name"], "href": team_link(self.league, r["team_id"]), **self._mark(r["team_id"]), **self._zone(r)} for r in rows]
         return table(df, parts={"Team": clubs})
+
+    def _zone(self, row: dict) -> dict:
+        """The zone a club's place is in (the frontend draws it as a coloured bar on the row); nothing for a place outside every zone."""
+        zone = zone_of(self.league, self.season, row["rank"])
+        return {"zone": zone} if zone else {}
 
     def _mark(self, team_id: str) -> dict:
         """What the frontend draws before a club's name: its logo route, and its colour for the dot a logo-less club gets."""

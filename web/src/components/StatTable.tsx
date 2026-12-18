@@ -15,6 +15,12 @@ export function sortKey(c: Cell): string | number | null {
   return c;
 }
 
+// The zone of a row's place in its league's table (the club cell carries it, views.SeasonView): the row's class draws a bar in that colour.
+export function rowZone(row: Cell[]): string | undefined {
+  const zone = row.find((c): c is CellLink => isLink(c) && c.zone !== undefined)?.zone;
+  return zone && `zone-${zone}`;
+}
+
 export function sortRows(rows: Cell[][], col: number, desc: boolean): Cell[][] {
   return [...rows].sort((a, b) => {
     const x = sortKey(a[col]), y = sortKey(b[col]);
@@ -98,7 +104,7 @@ export function StatTable({ table }: { table: Table }) {
         </thead>
         <tbody>
           {rows.map((row, r) => (
-            <tr key={r}>
+            <tr key={r} className={rowZone(row)}>
               {row.map((cell, i) => (
                 <td key={i} className={[i === stick ? "stick" : "", isNumeric(cell) ? "num" : ""].join(" ").trim() || undefined}>
                   <Value cell={cell} column={table.columns[i]} />

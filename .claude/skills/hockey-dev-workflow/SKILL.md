@@ -33,7 +33,7 @@ cd web && npx vitest run src && npm run lint && npm run build && cd ..   # web: 
 ```
 
 Notes that have caught people out:
-- `npm test` also runs the Playwright e2e specs, which fail on main already. Use `npx vitest run src` for unit tests.
+- `npm test` runs the Vitest unit tests. The Playwright specs are separate: `npm run e2e`, against a running frontend (see `visual-check`).
 - A layout or table change is not verified until it is looked at in a browser: run the `visual-check` skill.
 - If you changed a convention or a command, update CLAUDE.md in the same commit.
 

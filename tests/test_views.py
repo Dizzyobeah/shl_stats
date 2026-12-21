@@ -306,3 +306,10 @@ def test_a_merged_league_marks_each_group_on_its_own_ranks():
     cells = [r[2] for r in SeasonView("hockeyettan", "2025/2026", rows, None).standings()["rows"]]
     one = ["final"] * 6 + ["qualify"] * 4 + [None] * 8 + ["playout"] * 2
     assert [c.get("zone") for c in cells] == one * 2
+
+
+def test_club_gold_and_finals_are_counted_from_our_results_not_the_sites_text():
+    club = TeamView("shl", "VLH", "u", [], [], ["2022/2023", "2014/2015"], {}, club={**CLUB_ROW, "titles": "3 st (2015)", "finals": "3 st (2015)"},
+                    finals=["2022/2023", "2021/2022", "2014/2015"]).club()
+    facts = dict(club["facts"])
+    assert facts["SM gold"] == "2 st (2015, 2023)" and facts["Finals"] == "3 st (2015, 2022, 2023)"

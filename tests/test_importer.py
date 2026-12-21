@@ -115,18 +115,18 @@ SEASON = {"league": "shl", "name": "2025/2026", "playoff_ssgt": "p", "swe_playof
 def test_champion_finder_prefers_the_league_sites_games():
     swe = FakeSwehockey()
     games = [Game("1", "Skellefteå AIK", "Rögle BK", 3, 1)]
-    assert ChampionFinder({"shl": FakeSite(games)}, swe).find(SEASON, TEAMS) == "1" and swe.asked == []
+    assert ChampionFinder({"shl": FakeSite(games)}, swe).find(SEASON, TEAMS) == ("1", "2") and swe.asked == []
 
 
 def test_champion_finder_falls_back_to_swehockey_when_games_name_no_club():
     swe = FakeSwehockey(("Rögle BK", "Skellefteå AIK"))
     coded = [Game("1", "SKE", "ROG", 3, 1)]  # shl.se 2017-2022 lists team codes
-    assert ChampionFinder({"shl": FakeSite(coded)}, swe).find(SEASON, TEAMS) == "2" and swe.asked == [9]
+    assert ChampionFinder({"shl": FakeSite(coded)}, swe).find(SEASON, TEAMS) == ("2", "1") and swe.asked == [9]
 
 
 def test_champion_finder_without_a_games_module_uses_swehockey_only():
     swe = FakeSwehockey(("Skellefteå AIK", "Rögle BK"))
-    assert ChampionFinder({"sdhl": FakeSite([])}, swe).find({**SEASON, "league": "sdhl"}, TEAMS) == "1"
+    assert ChampionFinder({"sdhl": FakeSite([])}, swe).find({**SEASON, "league": "sdhl"}, TEAMS) == ("1", "2")
     assert ChampionFinder({"shl": FakeSite([])}, FakeSwehockey()).find({**SEASON, "swe_playoff": None, "playoff_ssgt": None}, TEAMS) is None
 
 
@@ -221,9 +221,9 @@ def test_update_champions_stores_the_matched_club_and_skips_stopped_finals():
                {"league": "sdhl", "name": "2022/2023", "playoff_ssgt": None, "swe_playoff": 7}]
     store = FakeStore(teams={"1": "Luleå/MSSK"}, seasons=seasons)
     imp = importer(store)
-    imp.champions = type("F", (), {"find": lambda self, s, teams: "1"})()
+    imp.champions = type("F", (), {"find": lambda self, s, teams: ("1", "2")})()
     imp.update_champions("shl")
-    assert store.champions == [("sdhl", "2022/2023", "1", "Luleå/MSSK")]
+    assert store.champions == [("sdhl", "2022/2023", "1", "Luleå/MSSK", "2")]
 
 
 class GameStore(FakeStore):

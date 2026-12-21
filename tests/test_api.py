@@ -149,7 +149,7 @@ STANDING = {"season": "2025/2026", "team_id": "SAIK", "team_name": "Skellefteå"
 
 
 def test_team_page_has_club_stats_titles_and_one_roster_per_season_from_one_store_call(client):
-    http, store = client(league_teams={"SAIK": "Skellefteå"}, team_uuid="c1", team_standings=[STANDING], team_seasons=[], champion_seasons=["2023/2024"],
+    http, store = client(league_teams={"SAIK": "Skellefteå"}, team_uuid="c1", team_standings=[STANDING], team_seasons=[], champion_seasons=["2023/2024"], final_seasons=["2023/2024"],
                          club_info=None, active_season="2025/2026", rosters={"2025/2026": ([ROW], []), "2024/2025": ([ROW], [])})
     out = http.get("/shl/teams/SAIK").json()
     assert (out["name"], out["titles"], out["club"], out["active_season"]) == ("Skellefteå", ["2023/2024"], None, "2025/2026")

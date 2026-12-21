@@ -135,7 +135,8 @@ class ChampionFinder:
     def __init__(self, sites: dict[str, LeagueSite], swe: Swehockey) -> None:
         self.sites, self.swe = sites, swe
 
-    def find(self, season: dict, teams: dict[str, str]) -> str | None:
+    def find(self, season: dict, teams: dict[str, str]) -> tuple[str, str | None] | None:
+        """(champion id, beaten finalist's id or None) of the first source whose winner matches a club."""
         league, matcher = season["league"], TeamMatcher(teams)
         sources = []
         if LEAGUES[league].has_games and season["playoff_ssgt"]:
@@ -150,7 +151,7 @@ class ChampionFinder:
                 continue
             tid = final and matcher.match(final[0])
             if tid:
-                return tid
+                return tid, matcher.match(final[1])
         return None
 
 
@@ -411,12 +412,13 @@ class Importer:
                 self.store.mark_loaded(league, name, "playoffs", "champion")
                 continue
             teams = self.store.league_teams(league, name)
-            tid = self.champions.find(s, teams)
+            found = self.champions.find(s, teams)
             self.store.mark_loaded(league, name, "playoffs", "champion")
-            if not tid:
+            if not found:
                 print(league, name, "champion not found", flush=True)
                 continue
-            self.store.set_champion(league, name, tid, teams[tid])
+            tid, finalist = found
+            self.store.set_champion(league, name, tid, teams[tid], finalist)
             print(league, name, "champion", teams[tid], flush=True)
 
     # ---- games, profiles and game logs

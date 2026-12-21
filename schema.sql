@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS season (
   swe_playoff   bigint,
   champion_id   text,                     -- the SM champion's team_id (from the final), NULL if not decided or unknown
   champion_name text,
+  finalist_id   text,                     -- the beaten finalist's team_id, NULL if unknown
   PRIMARY KEY (league, name)
 );
 
@@ -110,6 +111,8 @@ BEGIN
       ADD COLUMN swe_regular bigint, ADD COLUMN swe_playoff bigint, ADD COLUMN champion_id text, ADD COLUMN champion_name text;
   END IF;
 END $$;
+
+ALTER TABLE season ADD COLUMN IF NOT EXISTS finalist_id text;
 
 -- Older databases: the team uuid column (filled by the importer from the standings).
 ALTER TABLE team ADD COLUMN IF NOT EXISTS team_uuid text;

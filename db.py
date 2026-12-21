@@ -305,6 +305,10 @@ class Store:
     def search_seasons(self) -> list[tuple]:
         return [(r["league"], r["name"]) for r in self._q("SELECT league, name FROM season ORDER BY league, name DESC")]
 
+    def final_seasons(self, league: str, team_id: str) -> list[str]:
+        """The seasons a club played the SM final (won or lost), newest first."""
+        return [r["name"] for r in self._q("SELECT name FROM season WHERE league = %s AND %s IN (champion_id, finalist_id) ORDER BY name DESC", (league, team_id))]
+
     def champion_seasons(self, league: str, team_id: str) -> list[str]:
         """The seasons a club won the SM final (set once the playoffs are closed), newest first."""
         return [r["name"] for r in self._q("SELECT name FROM season WHERE league = %s AND champion_id = %s ORDER BY name DESC", (league, team_id))]
@@ -466,9 +470,10 @@ class Store:
         self.conn.execute("UPDATE season SET swe_regular = %s, swe_playoff = %s WHERE league = %s AND name = %s", (regular, playoff, league, name))
 
     def seasons_without_champion(self, league: str) -> list[dict]:
-        return self._q("""SELECT league, name, playoff_ssgt, swe_playoff FROM season WHERE league = %s AND champion_id IS NULL
+        return self._q("""SELECT league, name, playoff_ssgt, swe_playoff FROM season WHERE league = %s AND (champion_id IS NULL OR finalist_id IS NULL)
                           AND COALESCE(playoff_state, state) = 'closed' AND (playoff_ssgt IS NOT NULL OR swe_playoff IS NOT NULL)
                           ORDER BY league, name""", (league,))
 
-    def set_champion(self, league: str, name: str, team_id: str, team_name: str) -> None:
-        self.conn.execute("UPDATE season SET champion_id = %s, champion_name = %s WHERE league = %s AND name = %s", (team_id, team_name, league, name))
+    def set_champion(self, league: str, name: str, team_id: str, team_name: str, finalist_id: str | None = None) -> None:
+        self.conn.execute("UPDATE season SET champion_id = %s, champion_name = %s, finalist_id = %s WHERE league = %s AND name = %s",
+                          (team_id, team_name, finalist_id, league, name))

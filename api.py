@@ -166,7 +166,8 @@ def team(league: str, team_id: str, s: db.Store = Depends(store)) -> dict:
         missing("No club with that id")
     uuid = s.team_uuid(team_id) or None
     view = TeamView(league, team_id, uuid, s.team_seasons(league, uuid) if uuid else [], s.team_standings(league, team_id),
-                    s.champion_seasons(league, team_id), s.rosters(league, uuid) if uuid else {}, club=(s.club_info(league, uuid) or None) if uuid else None)
+                    s.champion_seasons(league, team_id), s.rosters(league, uuid) if uuid else {}, club=(s.club_info(league, uuid) or None) if uuid else None,
+                    finals=s.final_seasons(league, team_id))
     return {"name": names[team_id], "titles": view.titles(), "club": view.club(), "stats": table(view.stats_frame()),
             "active_season": s.active_season(league) or None,
             "rosters": [{"season": season} | view.roster(season) for season in view.roster_seasons()]}

@@ -294,16 +294,19 @@ class TeamView:
     season (skaters and goalies of each season, by club uuid). Rows are the database's dicts. `club` is the club's stored page data."""
 
     def __init__(self, league: str, team_id: str, team_uuid: str | None, team_stats: list[dict], standings: list[dict],
-                 seasons_won: list[str], rosters: dict[str, tuple[list[dict], list[dict]]], club: dict | None = None) -> None:
+                 seasons_won: list[str], rosters: dict[str, tuple[list[dict], list[dict]]], club: dict | None = None,
+                 finals: list[str] | None = None) -> None:
         self.league, self.team_id, self.team_uuid = league, team_id, team_uuid
         self.team_stats, self.standings, self.seasons_won, self.rosters, self.club_row = team_stats, standings, seasons_won, rosters, club
+        self.finals = finals if finals is not None else seasons_won
 
     def club(self) -> dict | None:
         """The club's facts (founded, titles, address, contacts, staff) and links to its official page and website; None without page data."""
         c = self.club_row
         if not c:
             return None
-        facts = [("Founded", c["founded"]), ("SM gold", c["titles"]), ("Finals", c["finals"]), ("Arena", c["arena"]),
+        facts = [("Founded", c["founded"]), ("SM gold", self.season_count(self.seasons_won) or c["titles"]),
+                 ("Finals", self.season_count(self.finals) or c["finals"]), ("Arena", c["arena"]),
                  ("Address", c["address"]), ("Phone", c["phone"]), ("Email", c["email"]), ("Chairman", c["chairman"]), ("Manager", c["manager"])]
         links = []
         if c["owner_instance_id"]:
@@ -311,6 +314,12 @@ class TeamView:
         if c["website"]:
             links.append({"text": "Club website", "href": c["website"]})
         return {"facts": [[k, v] for k, v in facts if v], "links": links}
+
+    @staticmethod
+    def season_count(seasons: list[str]) -> str | None:
+        """'4 st (2015, 2018, 2021, 2023)' from our own results (the league site's club-page text lags); None for none, so the site's text stays."""
+        years = sorted(s.split("/")[-1] for s in seasons)
+        return f"{len(years)} st ({', '.join(years)})" if years else None
 
     def stats_frame(self) -> pd.DataFrame:
         """One row per season: the standing (rank, games, record, goals, points) and the team totals where the league site has them."""

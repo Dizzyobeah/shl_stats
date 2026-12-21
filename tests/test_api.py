@@ -149,10 +149,10 @@ STANDING = {"season": "2025/2026", "team_id": "SAIK", "team_name": "Skellefteå"
 
 
 def test_team_page_has_club_stats_titles_and_one_roster_per_season_from_one_store_call(client):
-    http, store = client(league_teams={"SAIK": "Skellefteå"}, team_uuid="c1", team_standings=[STANDING], team_seasons=[], champion_seasons=["2023/2024"], final_seasons=["2023/2024"],
+    http, store = client(league_teams={"SAIK": "Skellefteå"}, team_uuid="c1", team_standings=[STANDING], team_seasons=[], final_rows=[{"name": "2023/2024", "champion_id": "SAIK", "finalist_id": "RBK"}],
                          club_info=None, active_season="2025/2026", rosters={"2025/2026": ([ROW], []), "2024/2025": ([ROW], [])})
     out = http.get("/shl/teams/SAIK").json()
-    assert (out["name"], out["titles"], out["club"], out["active_season"]) == ("Skellefteå", ["2023/2024"], None, "2025/2026")
+    assert (out["name"], out["titles"], out["club"], out["active_season"]) == ("Skellefteå", ["2023/2024"], {"facts": [["SM gold", "1 st (2024)"], ["Finals", "1 st (2024)"]], "links": []}, "2025/2026")
     assert out["stats"]["rows"][0][0] == "2025/2026"
     assert [r["season"] for r in out["rosters"]] == ["2025/2026", "2024/2025"] and out["rosters"][0]["goalies"] is None
     assert out["rosters"][0]["skaters"]["rows"][0][0] == {"text": "Ann", "href": "/shl/player/u1"}
@@ -233,3 +233,15 @@ def test_a_team_id_with_a_slash_reaches_its_page_and_logo(client):
                      logo=lambda team_id: (b"x", "image/png") if team_id == tid else None)
     assert http.get("/hockeyallsvenskan/teams/swe%3AIF%20Troja%2FLjungby").json()["name"] == "IF Troja/Ljungby"
     assert http.get("/logo/swe%3AIF%20Troja%2FLjungby").content == b"x"
+
+
+def test_a_club_keeps_its_sm_honours_in_whatever_league_it_plays_now_but_never_borrows_from_the_other_gender(client):
+    finals = {"shl": [{"name": "1984/1985", "champion_id": "SSK", "finalist_id": "DIF"}], "sdhl": [{"name": "2012/2013", "champion_id": "DIF", "finalist_id": "AIK"}]}
+    teams = {"shl": {"SSK": "Södertälje", "DIF": "Djurgården"}, "sdhl": {"DIF": "Djurgården"}}
+    http, _ = client(league_teams=lambda lg, season=None: teams.get(lg, {"swe:Södertälje SK": "Södertälje SK", "swe:Djurgården": "Djurgården"}),
+                     team_uuid=None, final_rows=lambda lg: finals[lg])
+    out = http.get("/hockeyallsvenskan/teams/swe%3ASödertälje%20SK").json()
+    assert out["titles"] == ["1984/1985"] and out["club"]["facts"][0] == ["SM gold", "1 st (1985)"]
+    women = http.get("/ndhl/teams/swe%3ADjurg%C3%A5rden").json()
+    assert women["titles"] == ["2012/2013"]  # NDHL's Djurgården gets SDHL's final, not SHL's
+    assert http.get("/u19/teams/swe%3ADjurg%C3%A5rden").json()["titles"] == []

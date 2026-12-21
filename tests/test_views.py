@@ -5,6 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from counts import GoalieCareer, SkaterCareer, TeamAsset, Title, fallback_colour
 from models import GameRecord, GoalieGame, SkaterGame
 from counts import SkaterBook
+from counts import Honours
 from views import LEAGUE_LABELS, STAGE_LABELS, GoalieGames, cup_sections, GoalieSeasons, GoalieTable, LeaderSpec, PlayerView, SeasonView, SeriesTree, club_page_url, league_stages, rate, table, title_rows, whole, SkaterGames, SkaterSeasons, SkaterTable, TeamGames, TeamView
 
 
@@ -128,7 +129,7 @@ STANDING = {"season": "2025/2026", "team_id": "SAIK", "team_name": "Skellefteå"
 
 
 def test_team_stats_merge_the_team_totals_with_the_standing_of_each_season():
-    view = TeamView("shl", "SAIK", "u", [TEAM_STAT], [STANDING, {**STANDING, "season": "1990/1991", "rank": 7, "pts": 30}], [], {})
+    view = TeamView("shl", "SAIK", "u", [TEAM_STAT], [STANDING, {**STANDING, "season": "1990/1991", "rank": 7, "pts": 30}], Honours(), {})
     df = view.stats_frame()
     assert list(df.columns)[:5] == ["Season", "Rank", "GP", "W", "L"]
     assert list(df["Season"]) == ["2025/2026", "1990/1991"]  # newest first
@@ -138,18 +139,18 @@ def test_team_stats_merge_the_team_totals_with_the_standing_of_each_season():
 
 
 def test_team_view_lists_the_seasons_it_won_newest_first():
-    assert TeamView("shl", "SAIK", "u", [], [], ["2025/2026", "2011/2012"], {}).titles() == ["2025/2026", "2011/2012"]
-    assert TeamView("shl", "SAIK", "u", [], [], [], {}).titles() == []
+    assert TeamView("shl", "SAIK", "u", [], [], Honours(("2025/2026", "2011/2012"), ()), {}).titles() == ["2025/2026", "2011/2012"]
+    assert TeamView("shl", "SAIK", "u", [], [], Honours(), {}).titles() == []
 
 
 def test_team_roster_links_each_player_and_splits_skaters_from_goalies():
     skater = {"player_uuid": "u1", "player_name": "Ann", "gp": 10, "g": 2, "a": 3, "tp": 5, "plus_minus": 1, "pim": 4, "team_code": "SKE"}
     goalie = {"player_uuid": None, "player_name": "Gus", "gp": 3, "gpi": 3, "svs": 70, "ga": 10, "mip_seconds": 3600, "w": 1, "l": 2, "so": 0, "t": 0,
               "team_code": "SKE"}
-    roster = TeamView("shl", "SAIK", "u", [], [], [], {"2025/2026": ([skater], [goalie])}).roster("2025/2026")
+    roster = TeamView("shl", "SAIK", "u", [], [], Honours(), {"2025/2026": ([skater], [goalie])}).roster("2025/2026")
     assert roster["skaters"]["rows"][0][0] == {"text": "Ann", "href": "/shl/player/u1"} and "TP" in roster["skaters"]["columns"]
     assert roster["goalies"]["rows"][0][0] == "Gus" and "SVS%" in roster["goalies"]["columns"]
-    assert TeamView("shl", "SAIK", "u", [], [], [], {"2025/2026": ([skater], [])}).roster("2025/2026")["goalies"] is None
+    assert TeamView("shl", "SAIK", "u", [], [], Honours(), {"2025/2026": ([skater], [])}).roster("2025/2026")["goalies"] is None
 
 
 def test_season_standings_link_each_team_to_its_page_and_name_the_champion():
@@ -167,12 +168,12 @@ CLUB_ROW = {"team_uuid": "50e6-50e6DYeWM", "owner_instance_id": "saik1_saik", "f
 
 
 def test_club_section_shows_the_facts_and_links_to_the_official_club_page_and_the_club_website():
-    club = TeamView("shl", "SAIK", "50e6-50e6DYeWM", [], [], [], {}, club=CLUB_ROW).club()
+    club = TeamView("shl", "SAIK", "50e6-50e6DYeWM", [], [], Honours(), {}, club=CLUB_ROW).club()
     assert ["Founded", "1921"] in club["facts"] and ["Chairman", "Kenneth Fahlgren"] in club["facts"] and ["Phone", "0910-79 20 00"] in club["facts"]
     assert {"text": "Till lagsidan", "href": "https://www.shl.se/team/50e6-50e6DYeWM/saik1_saik/overview"} in club["links"]
     assert {"text": "Club website", "href": "http://www.skellefteaaik.se/"} in club["links"]
     assert "Arena" not in [k for k, _ in club["facts"]]  # an empty field is left out, not shown as blank
-    assert TeamView("shl", "SAIK", "u", [], [], [], {}).club() is None  # no club page stored: no section
+    assert TeamView("shl", "SAIK", "u", [], [], Honours(), {}).club() is None  # no club page stored: no section
 
 
 def test_official_club_page_url_is_on_the_league_site_of_the_league():
@@ -309,7 +310,12 @@ def test_a_merged_league_marks_each_group_on_its_own_ranks():
 
 
 def test_club_gold_and_finals_are_counted_from_our_results_not_the_sites_text():
-    club = TeamView("shl", "VLH", "u", [], [], ["2022/2023", "2014/2015"], {}, club={**CLUB_ROW, "titles": "3 st (2015)", "finals": "3 st (2015)"},
-                    finals=["2022/2023", "2021/2022", "2014/2015"]).club()
-    facts = dict(club["facts"])
+    honours = Honours(("2022/2023", "2014/2015"), ("2022/2023", "2021/2022", "2014/2015"))
+    facts = dict(TeamView("shl", "VLH", "u", [], [], honours, {}, club={**CLUB_ROW, "titles": "3 st (2015)", "finals": "garbage"}).club()["facts"])
     assert facts["SM gold"] == "2 st (2015, 2023)" and facts["Finals"] == "3 st (2015, 2022, 2023)"
+
+
+def test_a_club_without_a_page_still_gets_its_honours_and_one_without_either_gets_no_section():
+    club = TeamView("hockeyallsvenskan", "swe:Södertälje SK", "swe:Södertälje SK", [], [], Honours(("1984/1985",), ("1984/1985", "1985/1986")), {}).club()
+    assert club == {"facts": [["SM gold", "1 st (1985)"], ["Finals", "2 st (1985, 1986)"]], "links": []}
+    assert TeamView("hockeyallsvenskan", "x", "x", [], [], Honours(), {}).club() is None

@@ -164,6 +164,17 @@ SWE_LEAGUES = {lg.key: lg for lg in (
                rf"{name} {k.capitalize().replace('Sodra', 'Södra')}$", parent=key) for k, e in groups.items()))),
 )}
 
+# The league whose SM final counts as a club's titles, whatever series the club plays in now (a legacy group counts as its parent).
+# U19 Dam has none: its teams are juniors.
+SM_OF_SWE = {"hockeyallsvenskan": "shl", "hockeyettan": "shl", "ndhl": "sdhl"}
+
+
+def sm_league(league: str) -> str | None:
+    if league in LEAGUES:
+        return league
+    lg = SWE_LEAGUES.get(league)
+    return SM_OF_SWE.get(lg.parent or lg.key) if lg else None
+
 
 @dataclass(frozen=True)
 class Zone:

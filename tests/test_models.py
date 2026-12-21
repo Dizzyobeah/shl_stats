@@ -2,7 +2,7 @@ import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import pytest
 
-from models import LEAGUES, ClubInfo, Game, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason, hundredths, mmss_to_seconds
+from models import LEAGUES, ClubInfo, sm_league, Game, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason, hundredths, mmss_to_seconds
 from swehockey import SweGoalie, SweSkater
 
 
@@ -312,3 +312,9 @@ def test_a_season_before_the_rulebook_and_a_legacy_group_have_no_zones():
     assert zone_of("shl", "2024/2025", 1) is None
     assert zone_of("hockeyettan_norra", "2025/2026", 1) is None
     assert zone_of("u19", "2025/2026", 1) is None
+
+
+def test_sm_league_is_the_league_whose_final_a_clubs_titles_come_from_whatever_series_it_plays_in_now():
+    assert [sm_league(k) for k in ("shl", "sdhl", "hockeyallsvenskan", "hockeyettan", "hockeyettan_norra", "ndhl", "ndhl_sodra")] == [
+        "shl", "sdhl", "shl", "shl", "shl", "sdhl", "sdhl"]
+    assert sm_league("u19") is None  # juniors have no SM final of their own here

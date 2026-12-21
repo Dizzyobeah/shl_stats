@@ -305,13 +305,9 @@ class Store:
     def search_seasons(self) -> list[tuple]:
         return [(r["league"], r["name"]) for r in self._q("SELECT league, name FROM season ORDER BY league, name DESC")]
 
-    def final_seasons(self, league: str, team_id: str) -> list[str]:
-        """The seasons a club played the SM final (won or lost), newest first."""
-        return [r["name"] for r in self._q("SELECT name FROM season WHERE league = %s AND %s IN (champion_id, finalist_id) ORDER BY name DESC", (league, team_id))]
-
-    def champion_seasons(self, league: str, team_id: str) -> list[str]:
-        """The seasons a club won the SM final (set once the playoffs are closed), newest first."""
-        return [r["name"] for r in self._q("SELECT name FROM season WHERE league = %s AND champion_id = %s ORDER BY name DESC", (league, team_id))]
+    def final_rows(self, league: str) -> list[dict]:
+        """Every season of a league with its SM final (name, champion_id, finalist_id), newest first; counts.Honours reads them."""
+        return self._q("SELECT name, champion_id, finalist_id FROM season WHERE league = %s AND champion_id IS NOT NULL ORDER BY name DESC", (league,))
 
     def team_uuid(self, team_id: str) -> str | None:
         """The club key its player rows carry: the site's uuid, or the team id of a club only Swehockey knows (see club_keys)."""

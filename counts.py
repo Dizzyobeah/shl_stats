@@ -106,6 +106,33 @@ def season_link(league: str, name: str) -> str:
     return f"/{league}/season/{name.replace('/', '-')}"
 
 
+@dataclass(frozen=True)
+class Honours:
+    """A club's SM final seasons: the ones it won and every one it played (won or lost), newest first. Our own results, not the
+    league site's free-form club text."""
+    golds: tuple[str, ...] = ()
+    finals: tuple[str, ...] = ()
+
+    @classmethod
+    def from_finals(cls, rows: list[dict], team_id: str) -> Honours:
+        """`rows` are seasons with champion_id/finalist_id (a season with no final has no champion)."""
+        golds = tuple(r["name"] for r in rows if r["champion_id"] == team_id)
+        finals = tuple(r["name"] for r in rows if team_id in (r["champion_id"], r["finalist_id"]))
+        return cls(golds, finals)
+
+    @staticmethod
+    def _line(seasons: tuple[str, ...]) -> str | None:
+        """'4 st (2015, 2018, 2021, 2023)': the years the seasons ended; None for none."""
+        years = sorted(s.split("/")[-1] for s in seasons)
+        return f"{len(years)} st ({', '.join(years)})" if years else None
+
+    def gold_line(self) -> str | None:
+        return self._line(self.golds)
+
+    def final_line(self) -> str | None:
+        return self._line(self.finals)
+
+
 class TeamMatcher:
     """Finds the club a name from another source refers to, among {key: name} candidates."""
 

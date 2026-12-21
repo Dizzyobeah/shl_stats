@@ -1,7 +1,7 @@
 import re
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from counts import GoalieBook, Race, SkaterBook, TeamAsset, TeamMatcher, Title, SearchIndex, fallback_colour
+from counts import Honours, GoalieBook, Race, SkaterBook, TeamAsset, TeamMatcher, Title, SearchIndex, fallback_colour
 
 
 def rows(*seasons):  # (season, [(team, name, rank), ...], state)
@@ -159,3 +159,17 @@ def test_a_club_without_a_logo_gets_its_own_steady_colour_never_grey():
     assert TeamAsset.fallback("X") == TeamAsset(fallback_colour("X"), None)
 
 
+
+
+FINALS = [{"name": "2022/2023", "champion_id": "VLH", "finalist_id": "FBK"}, {"name": "2021/2022", "champion_id": "FBK", "finalist_id": "RBK"},
+          {"name": "2014/2015", "champion_id": "VLH", "finalist_id": "LHF"}, {"name": "2019/2020", "champion_id": None, "finalist_id": None}]
+
+
+def test_honours_count_gold_and_finals_from_the_finals_with_the_season_years():
+    h = Honours.from_finals(FINALS, "VLH")
+    assert (h.golds, h.finals) == (("2022/2023", "2014/2015"), ("2022/2023", "2014/2015"))
+    assert (h.gold_line(), h.final_line()) == ("2 st (2015, 2023)", "2 st (2015, 2023)")
+    h = Honours.from_finals(FINALS, "FBK")
+    assert (h.golds, h.finals) == (("2021/2022",), ("2022/2023", "2021/2022")) and h.final_line() == "2 st (2022, 2023)"
+    none = Honours.from_finals(FINALS, "XXX")
+    assert (none.golds, none.gold_line(), none.final_line()) == ((), None, None)

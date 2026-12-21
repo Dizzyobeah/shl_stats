@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from counts import GoalieBook, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title, player_link, team_link
+from counts import GoalieBook, Honours, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title, player_link, team_link
 from models import LEAGUES, SERIES_KIND_LABEL, SWE_LEAGUES, GameRecord, GoalieGame, SkaterGame, series_kind, zone_of
 
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
@@ -294,32 +294,23 @@ class TeamView:
     season (skaters and goalies of each season, by club uuid). Rows are the database's dicts. `club` is the club's stored page data."""
 
     def __init__(self, league: str, team_id: str, team_uuid: str | None, team_stats: list[dict], standings: list[dict],
-                 seasons_won: list[str], rosters: dict[str, tuple[list[dict], list[dict]]], club: dict | None = None,
-                 finals: list[str] | None = None) -> None:
+                 honours: Honours, rosters: dict[str, tuple[list[dict], list[dict]]], club: dict | None = None) -> None:
         self.league, self.team_id, self.team_uuid = league, team_id, team_uuid
-        self.team_stats, self.standings, self.seasons_won, self.rosters, self.club_row = team_stats, standings, seasons_won, rosters, club
-        self.finals = finals if finals is not None else seasons_won
+        self.team_stats, self.standings, self.honours, self.rosters, self.club_row = team_stats, standings, honours, rosters, club
 
     def club(self) -> dict | None:
-        """The club's facts (founded, titles, address, contacts, staff) and links to its official page and website; None without page data."""
-        c = self.club_row
-        if not c:
-            return None
-        facts = [("Founded", c["founded"]), ("SM gold", self.season_count(self.seasons_won) or c["titles"]),
-                 ("Finals", self.season_count(self.finals) or c["finals"]), ("Arena", c["arena"]),
-                 ("Address", c["address"]), ("Phone", c["phone"]), ("Email", c["email"]), ("Chairman", c["chairman"]), ("Manager", c["manager"])]
+        """The club's facts (founded, SM gold and finals from our own results, address, contacts, staff) and links to its official page
+        and website; None without page data and without honours."""
+        c = self.club_row or {}
+        facts = [("Founded", c.get("founded")), ("SM gold", self.honours.gold_line()), ("Finals", self.honours.final_line()), ("Arena", c.get("arena")),
+                 ("Address", c.get("address")), ("Phone", c.get("phone")), ("Email", c.get("email")), ("Chairman", c.get("chairman")), ("Manager", c.get("manager"))]
         links = []
-        if c["owner_instance_id"]:
+        if c.get("owner_instance_id"):
             links.append({"text": "Till lagsidan", "href": club_page_url(self.league, c["team_uuid"], c["owner_instance_id"])})
-        if c["website"]:
+        if c.get("website"):
             links.append({"text": "Club website", "href": c["website"]})
-        return {"facts": [[k, v] for k, v in facts if v], "links": links}
-
-    @staticmethod
-    def season_count(seasons: list[str]) -> str | None:
-        """'4 st (2015, 2018, 2021, 2023)' from our own results (the league site's club-page text lags); None for none, so the site's text stays."""
-        years = sorted(s.split("/")[-1] for s in seasons)
-        return f"{len(years)} st ({', '.join(years)})" if years else None
+        shown = [[k, v] for k, v in facts if v]
+        return {"facts": shown, "links": links} if shown or links else None
 
     def stats_frame(self) -> pd.DataFrame:
         """One row per season: the standing (rank, games, record, goals, points) and the team totals where the league site has them."""
@@ -334,7 +325,7 @@ class TeamView:
         return whole(pd.DataFrame(rows, columns=["Season", "Rank", "GP", "W", "L", "Pts", "GF", "GA", "PP%", "PK%", "SOG", "SVS%", "GPG", "GAPG"]))
 
     def titles(self) -> list[str]:
-        return list(self.seasons_won)
+        return list(self.honours.golds)
 
     def roster_seasons(self) -> list[str]:
         """Seasons with a stored roster, newest first."""

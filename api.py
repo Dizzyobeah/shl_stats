@@ -12,8 +12,9 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 import db
-from counts import GoalieBook, Race, SearchIndex, SkaterBook, Title
-from models import SWE_LEAGUES, Goalie, Skater
+from counts import GoalieBook, Honours, Race, SearchIndex, SkaterBook, Title
+from counts import TeamMatcher
+from models import SWE_LEAGUES, Goalie, Skater, sm_league
 from views import (LEAGUE_LABELS, NAMES, RACE_TITLE, STAGE, STAGE_LABELS, STANDINGS_SOURCE, TITLE_CAPTION, cup_sections, LeaderSpec, PlayerView, SeasonView, SeriesTree, TeamGames,
                    TeamView, league_stages, table, title_rows)
 
@@ -157,6 +158,17 @@ def player(league: str, uuid: str, s: db.Store = Depends(store)) -> dict:
             "log": [{"season": season, "table": table(view.game_log(season))} for season in view.seasons_list()]}
 
 
+def honours(s: db.Store, league: str, team_id: str, name: str) -> Honours:
+    """A club's SM golds and finals, whatever series it plays in now: its SM league's final, found by the club's id there or, from another
+    league (HockeyAllsvenskan's 'Södertälje SK' for SHL's 'Södertälje'), by name. Men's and women's leagues never mix (models.sm_league)."""
+    sm = sm_league(league)
+    if not sm:
+        return Honours()
+    # ponytail: matched by name, so a club renamed beyond containment ('Linköpings HC' -> 'Linköping' is fine) is missed; add an id map if one shows up
+    tid = team_id if sm == league else TeamMatcher(s.league_teams(sm)).match(name)
+    return Honours.from_finals(s.final_rows(sm), tid) if tid else Honours()
+
+
 @app.get("/{league}/teams/{team_id:path}")  # :path, since Swehockey ids can hold a slash
 def team(league: str, team_id: str, s: db.Store = Depends(store)) -> dict:
     """A club's page: facts, totals per season, titles and every season's roster (the frontend opens ?season= first)."""
@@ -166,8 +178,7 @@ def team(league: str, team_id: str, s: db.Store = Depends(store)) -> dict:
         missing("No club with that id")
     uuid = s.team_uuid(team_id) or None
     view = TeamView(league, team_id, uuid, s.team_seasons(league, uuid) if uuid else [], s.team_standings(league, team_id),
-                    s.champion_seasons(league, team_id), s.rosters(league, uuid) if uuid else {}, club=(s.club_info(league, uuid) or None) if uuid else None,
-                    finals=s.final_seasons(league, team_id))
+                    honours(s, league, team_id, names[team_id]), s.rosters(league, uuid) if uuid else {}, club=(s.club_info(league, uuid) or None) if uuid else None)
     return {"name": names[team_id], "titles": view.titles(), "club": view.club(), "stats": table(view.stats_frame()),
             "active_season": s.active_season(league) or None,
             "rosters": [{"season": season} | view.roster(season) for season in view.roster_seasons()]}

@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from importer import ChampionFinder, Importer, StatGaps, brand_colour, brand_colour_image, logo_colour, refresh_due, stages
-from models import LEAGUES, ClubInfo, Game, CupTie, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
+from importer import ChampionFinder, Importer, LiveSync, StatGaps, brand_colour, brand_colour_image, logo_colour, refresh_due, stages
+from models import LEAGUES, ClubInfo, Fixture, Game, CupTie, GameRecord, PlayerProfile, Skater, SkaterGame, Standing, TeamSeason
 from swehockey import SweGoalie, SweSkater, TeamCodes
 from fakes import FakeHttp, Resp
 
@@ -221,7 +221,7 @@ def test_update_champions_stores_the_matched_club_and_skips_stopped_finals():
                {"league": "sdhl", "name": "2022/2023", "playoff_ssgt": None, "swe_playoff": 7}]
     store = FakeStore(teams={"1": "Luleå/MSSK"}, seasons=seasons)
     imp = importer(store)
-    imp.champions = type("F", (), {"find": lambda self, s, teams: ("1", "2")})()
+    imp.champions = type("F", (), {"find": lambda self, s, teams, finals=None: ("1", "2")})()
     imp.update_champions("shl")
     assert store.champions == [("sdhl", "2022/2023", "1", "Luleå/MSSK", "2")]
 
@@ -315,6 +315,78 @@ def test_import_games_for_sdhl_reads_swehockeys_schedule_and_matches_names():
     importer(store, Swe(), sites={"sdhl": GameSite("sdhl")}).import_games("sdhl")
     rows = store.replaced[0][4]
     assert (rows[0].home_id, rows[0].away_id) == ("A", None)
+
+
+class FixtureStore(GameStore):
+    def __init__(self, seasons, today=()):
+        super().__init__(seasons)
+        self.today, self.fixtures = list(today), []
+
+    def fixtures_on(self, league, day):
+        return self.today
+
+    def replace_fixtures(self, league, fixtures, first, last=None):
+        self.fixtures.append((league, fixtures, first, last))
+
+    def team_uuid(self, team_id):
+        return {"A": "ua", "B": "ub"}.get(team_id)
+
+
+class FixtureSite(GameSite):
+    def __init__(self, league, **games):
+        super().__init__(league)
+        self.games, self.read = games, []
+
+    def standings(self, ssgt):
+        return [Standing("Alpha", "A", 1, team_uuid="ua"), Standing("Beta", "B", 2, team_uuid="ub"), Standing("Gamma", "C", 3, team_uuid="uc")]
+
+    def club_games(self, uuid):
+        self.read.append(uuid)
+        return {"g1": Fixture("2099-12-26", "17:00", "Alpha", "Beta", "Arena", home_uuid="ua", away_uuid="ub"),
+                "g0": Fixture("2000-12-20", "17:00", "Alpha", "Beta", "Arena", 1, 0, "final", home_uuid="ua", away_uuid="ub")}  # both clubs list a game: one row
+
+
+def test_sync_fixtures_reads_the_clubs_games_for_shl_resolves_their_ids_and_keeps_the_asked_days():
+    store, site = FixtureStore([season(state="active")]), FixtureSite("shl")
+    importer(store, sites={"shl": site}).import_fixtures("shl")
+    assert site.read == ["ua", "ub", "uc"]
+    (league, rows, first, last), = store.fixtures
+    assert rows == [Fixture("2099-12-26", "17:00", "Alpha", "Beta", "Arena", home_id="A", away_id="B", home_uuid="ua", away_uuid="ub")]  # the played game of 2000 is before today
+    assert last is None
+    only = FixtureStore([season(state="active")])
+    importer(only, sites={"shl": site}).sync_fixtures("shl", "2099-12-26", "2099-12-26", {"ub"})
+    assert site.read[-1:] == ["ub"] and only.fixtures[0][2:] == ("2099-12-26", "2099-12-26")
+
+
+def test_sync_fixtures_for_the_swehockey_leagues_reads_the_schedule_and_ends_a_game_with_a_result_after_its_length():
+    class Swe:
+        def fixtures(self, series):
+            return [Fixture("2099-12-27", "15:00", "Alpha HC", "Beta IF"), Fixture("2000-01-01", "15:00", "Alpha HC", "Beta IF", home_goals=2, away_goals=1, state="live")]
+    store = FixtureStore([season("sdhl", state="active", swe_regular=7, swe_playoff=7)])
+    importer(store, Swe(), sites={"sdhl": GameSite("sdhl")}).sync_fixtures("sdhl", "2000-01-01")
+    (_, rows, _, _), = store.fixtures
+    assert [(f.played_on, f.state, f.home_id, f.away_id) for f in rows] == [("2099-12-27", "scheduled", "A", "B"), ("2000-01-01", "final", "A", "B")]  # one series read once
+    closed = FixtureStore([season()])
+    importer(closed, sites={"shl": FixtureSite("shl")}).import_fixtures("shl")
+    assert closed.fixtures == []
+
+
+def test_live_sync_reads_only_between_a_games_start_and_its_end_for_the_clubs_playing():
+    at = lambda hhmm: datetime(2026, 12, 26, int(hhmm[:2]), int(hhmm[3:]), tzinfo=timezone.utc)
+    f = lambda starts, state="scheduled": Fixture("2026-12-26", starts, "Alpha", "Beta", home_id="A", away_id="B", state=state)
+    games = [f("15:00"), f("19:00")]
+
+    def run(now, rows):
+        store, site = FixtureStore([season(state="active")], rows), FixtureSite("shl")
+        return LiveSync(importer(store, sites={"shl": site}), "shl", now=lambda: at(now)).tick(), site.read, store.fixtures
+    assert run("14:58", games)[:2] == (False, [])                       # before the first start: nothing fetched
+    ran, read, saved = run("15:00", games)
+    assert ran and read == ["ua", "ub"] and saved[0][2:] == ("2026-12-26", "2026-12-26")  # only the clubs playing, only today
+    assert run("16:30", [f("15:00", "live"), f("19:00")])[0]            # still on
+    assert not run("17:30", [f("15:00", "final"), f("19:00")])[0]       # over, the next one not started
+    assert run("19:01", [f("15:00", "final"), f("19:00")])[0]           # the next round starts with the 19:00 game
+    assert not run("20:30", [f("15:00", "final"), f("19:00", "final")])[0]
+    assert not run("23:00", [f("15:00", "live")])[0]                    # a game that never ends is dropped after the window
 
 
 def test_import_profiles_saves_found_players_only():
@@ -431,12 +503,12 @@ def test_champion_of_a_closed_playoff_is_looked_up_once_even_when_none_is_found(
     store = LoadStore([])
     store.seasons_without_champion = lambda league=None: seasons
     imp = importer(store)
-    imp.champions = type("F", (), {"find": lambda self, s, teams: None})()
+    imp.champions = type("F", (), {"find": lambda self, s, teams, finals=None: None})()
     imp.update_champions("shl")
     assert store.marked == [("shl", "2019/2020", "playoffs", "champion")]
     store2 = LoadStore([], loaded={("shl", "2019/2020", "playoffs", "champion")})
     store2.seasons_without_champion = lambda league=None: seasons
-    finder = type("F", (), {"find": lambda self, s, teams: (_ for _ in ()).throw(AssertionError("searched again"))})()
+    finder = type("F", (), {"find": lambda self, s, teams, finals=None: (_ for _ in ()).throw(AssertionError("searched again"))})()
     imp2 = importer(store2)
     imp2.champions = finder
     imp2.update_champions("shl")
@@ -655,12 +727,25 @@ def test_games_of_a_swehockey_only_league_come_from_its_schedule_without_any_lea
     assert store.replaced[0][1:4] == ("ndhl_norra", "2025/2026", "regular") and store.replaced[0][4][0].home_id == "A"
 
 
-def test_champions_and_game_logs_skip_leagues_without_a_site():
+def test_game_logs_skip_leagues_without_a_site():
     store = SweLeagueStore([swe_season("2025/2026", "closed", 19820, swe_playoff=5)])
-    imp = importer(store, LeagueSeasonsSwe({}))
-    imp.update_champions("ndhl_norra")
-    imp.import_game_logs("ndhl_norra")
-    assert store.champions == [] and store.marked == []
+    importer(store, LeagueSeasonsSwe({})).import_game_logs("ndhl_norra")
+    assert store.marked == []
+
+
+def test_a_swehockey_only_leagues_winner_is_its_finals_series_else_its_playoff_page():
+    class Swe:
+        def final(self, series):
+            return {7: ("Alpha HC", "Beta IF"), 5: ("Beta IF", "Alpha HC")}.get(series)  # the group's playoff page names another club than the final
+    class Store(FakeStore):
+        def swe_series(self, league, season):
+            return [{"series_id": 5, "name": "Hockeyettan Slutspel Norra"}, {"series_id": 7, "name": "Hockeyettan Slutspel Finalen"}, {"series_id": 8, "name": "Final HockeyAllsvenskan"}]
+    seasons = [{"league": "hockeyettan", "name": "2025/2026", "playoff_ssgt": None, "swe_playoff": 5}]
+    store = Store(teams={"1": "Alpha HC", "2": "Beta IF"}, seasons=seasons)
+    imp = importer(store, Swe())
+    assert imp.final_series("hockeyettan", "2025/2026") == ([7], [8]) and imp.final_series("shl", "2025/2026") == ([], [])
+    imp.update_champions("hockeyettan")
+    assert store.champions == [("hockeyettan", "2025/2026", "1", "Alpha HC", "2")]  # the Finalen decides, not the Norra page
 
 
 def test_summaries_of_a_swehockey_only_league_are_filled_from_swehockey_and_marked_loaded():
@@ -750,7 +835,7 @@ class RecordingImporter(Importer):
         super().__init__(store, {}, FakeSwehockey(), pause=0, **kw)
         self.ran, self.fail = [], fail
         for step in ("discover_seasons", "discover_swehockey", "league_standings", "import_swe_league", "import_club_logos", "fetch_logos", "fix_grey_colours",
-                     "refresh_summaries", "series_tables", "import_cups", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_team_stats",
+                     "refresh_summaries", "series_tables", "import_cups", "update_champions", "fill_team_uuids", "fill_row_clubs", "import_games", "import_fixtures", "import_team_stats",
                      "import_clubs", "import_profiles", "import_game_logs"):
             setattr(self, step, (lambda name: lambda league: self._step(name, league))(step))
 
@@ -766,7 +851,7 @@ def test_import_league_runs_the_steps_of_a_site_league_then_marks_its_refresh():
     imp.import_league("shl")
     assert [s for s, _ in imp.ran] == ["discover_seasons", "discover_swehockey", "league_standings", "import_club_logos", "fetch_logos", "fix_grey_colours",
                                        "refresh_summaries", "series_tables", "import_cups", "update_champions", "fill_team_uuids", "fill_row_clubs",
-                                       "import_games", "import_team_stats", "import_clubs", "import_profiles", "import_game_logs"]
+                                       "import_games", "import_fixtures", "import_team_stats", "import_clubs", "import_profiles", "import_game_logs"]
     assert {l for _, l in imp.ran} == {"shl"} and store.states == {"refresh:shl": NOW}
 
 

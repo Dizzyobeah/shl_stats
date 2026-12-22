@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import api
 from counts import TeamAsset
-from models import GameRecord
+from models import Fixture, GameRecord
 
 
 class FakeStore:
@@ -245,3 +245,44 @@ def test_a_club_keeps_its_sm_honours_in_whatever_league_it_plays_now_but_never_b
     women = http.get("/ndhl/teams/swe%3ADjurg%C3%A5rden").json()
     assert women["titles"] == ["2012/2013"]  # NDHL's Djurgården gets SDHL's final, not SHL's
     assert http.get("/u19/teams/swe%3ADjurg%C3%A5rden").json()["titles"] == []
+
+
+def test_today_is_the_days_games_with_logos_the_live_score_and_whether_any_is_on(client):
+    games = [Fixture("2026-01-01", "19:00", "Gamma", "Delta", "Hall"),
+             Fixture("2026-01-01", "15:00", "Alpha", "Beta", "Arena", 3, 2, "live", home_id="A", away_id="B"),
+             Fixture("2026-01-01", "13:00", "Eps", "Zeta", "Rink", 4, 3, "final", "ot")]
+    http, store = client(fixtures_from=games, team_assets={"A": TeamAsset("#111111", "/logo/A")})
+    out = http.get("/shl/today").json()
+    assert out["live"] and ("fixtures_from", ("shl", api.local_now().date().isoformat())) in store.calls
+    assert out["table"]["columns"] == ["Time", "Home", "Away", "Result", "Status", "Arena"]
+    assert [r[0] for r in out["table"]["rows"]] == ["13:00", "15:00", "19:00"]  # by start time
+    assert out["table"]["rows"][1] == ["15:00", {"text": "Alpha", "href": "/shl/team/A", "logo": "/logo/A", "colour": "#111111"},
+                                       {"text": "Beta", "href": "/shl/team/B", "logo": None, "colour": out["table"]["rows"][1][2]["colour"]}, "3-2", "Live", "Arena"]
+    assert out["table"]["rows"][0][3:5] == ["4-3 OT", "Final"] and out["table"]["rows"][2][3:5] == ["", ""]
+    assert out["date"] == "2026-01-01"  # the day of the games the store gave
+    assert out["kind"] == "upcoming"  # the games the store gave are not today's
+
+
+def test_today_shows_the_next_game_day_when_today_has_none(client):
+    http, _ = client(fixtures_from=[Fixture("2099-01-02", "19:00", "Alpha", "Beta")], team_assets={})
+    out = http.get("/shl/today").json()
+    assert (out["date"], out["kind"], out["live"]) == ("2099-01-02", "upcoming", False) and out["table"]["rows"][0][0] == "19:00"
+
+
+def test_today_with_nothing_left_to_schedule_shows_the_latest_games_while_the_season_runs(client):
+    game = GameRecord("g", "2026-03-01", "A", "B", "Alpha", "Beta", 3, 2, "ot", "Arena")
+    http, _ = client(fixtures_from=[], seasons=[{"name": "2025/2026", "state": "active", "playoff_state": "active"}], latest_games=[game], team_assets={})
+    out = http.get("/shl/today").json()
+    assert (out["kind"], out["date"], out["winner"]) == ("latest", "2026-03-01", None)
+    assert out["table"]["rows"][0][3:5] == ["3-2 OT", "Final"]
+
+
+def test_today_is_empty_only_when_the_season_is_over_and_then_names_the_winner(client):
+    over = [{"name": "2025/2026", "state": "closed", "playoff_state": "closed"}]
+    http, _ = client(fixtures_from=[], seasons=over, season_champion=("S", "Skellefteå"), team_assets={})
+    out = http.get("/shl/today").json()
+    assert (out["kind"], out["winner"], out["decided"], out["table"]) == ("over", "Skellefteå", "playoffs", None)
+    http, _ = client(fixtures_from=[], seasons=[{"name": "2025/2026", "state": "closed", "playoff_state": None}], season_champion=None,
+                     season_standings=[{"team_name": "Brynäs"}], team_assets={})
+    out = http.get("/hockeyallsvenskan/today").json()
+    assert (out["winner"], out["decided"]) == ("Brynäs", "table")  # no recorded champion: the table leader, said to be that

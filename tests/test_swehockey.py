@@ -1,7 +1,7 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import swehockey
-from models import CupTie, GameRecord, Standing
+from models import CupTie, Fixture, GameRecord, Standing
 from swehockey import GoalieMatcher, SweGoalie, SweSkater, TeamCodes
 
 row = lambda *cells: "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
@@ -92,6 +92,23 @@ def test_schedule_reads_played_games_with_venue_and_attendance():
     games = swehockey.schedule("<table>" + row("Date", "Time") + played + upcoming + "</table>")
     assert games == [GameRecord("swe:1110711", "2026-10-08", home_name="MoDo Hockey", away_name="Djurgårdens IF", home_goals=2, away_goals=5,
                                 venue="Hägglunds Arena", attendance=176)]
+
+
+def test_fixtures_are_every_game_row_with_a_time_the_played_ones_with_their_score():
+    played = ('<tr><td>2026-10-08</td><td>19:00</td><td>MoDo Hockey - Djurgårdens IF</td><td><a href="javascript:openonlinewindow(\'/Game/Events/1\',\'\')">2&#160;-&#160;5</a></td>'
+              '<td> (0-2, 2-1, 0-2) </td><td>176</td><td>Hägglunds Arena </td></tr>')
+    upcoming = '<tr><td>2026-10-09</td><td>18:00</td><td>Brynäs IF - SDE HF</td><td> </td><td> </td><td> </td><td>Monitor ERP Arena</td></tr>'
+    later = '<tr><td>20:00</td><td>Luleå HF - Rögle BK</td><td> </td><td>Coop Norrbotten Arena</td></tr>'  # the day's later game omits the date
+    assert swehockey.fixtures("<table>" + row("Date", "Time") + played + upcoming + later + "</table>") == [
+        Fixture("2026-10-08", "19:00", "MoDo Hockey", "Djurgårdens IF", "Hägglunds Arena", 2, 5, "live"),
+        Fixture("2026-10-09", "18:00", "Brynäs IF", "SDE HF", "Monitor ERP Arena"),
+        Fixture("2026-10-09", "20:00", "Luleå HF", "Rögle BK", "Coop Norrbotten Arena")]
+
+
+def test_fixtures_read_a_date_and_time_in_one_cell_and_drop_the_group_column():
+    head = "<tr><th>Round</th><th>Date</th><th>Game</th><th>Result</th><th>Venue</th><th>Group</th></tr>"
+    tr = "<tr><td>5</td><td>2026-12-27 16:00</td><td>Bodens HF - Piteå HC</td><td> </td><td>HIVE Arena</td><td>Hockeyettan Norra</td></tr>"
+    assert swehockey.fixtures("<table>" + head + tr + "</table>") == [Fixture("2026-12-27", "16:00", "Bodens HF", "Piteå HC", "HIVE Arena")]
 
 
 def test_schedule_gives_a_game_without_a_date_cell_the_date_of_the_day_s_first_row():

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, fields, replace
+from datetime import datetime
 from typing import ClassVar
+from zoneinfo import ZoneInfo
 
 
 def mmss_to_seconds(v: str | None) -> int | None:
@@ -328,6 +330,34 @@ class _Stat:
     def insert_sql(cls) -> str:
         cols = cls.PREFIX + cls.columns()
         return f"INSERT INTO {cls.TABLE} ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT DO NOTHING"
+
+
+@dataclass(frozen=True)
+class Fixture:
+    """A game of today or later: date, start time (HH:MM, local), clubs, arena, and where it stands: 'scheduled', 'live' (with the
+    score so far) or 'final'. The clubs' uuids are only passed around; the importer resolves them to our team ids."""
+    played_on: str
+    starts: str | None
+    home_name: str
+    away_name: str
+    venue: str | None = None
+    home_goals: int | None = None
+    away_goals: int | None = None
+    state: str = "scheduled"
+    decided_in: str | None = None      # 'ot' or 'so' once the game is over
+    home_id: str | None = None
+    away_id: str | None = None
+    home_uuid: str | None = None
+    away_uuid: str | None = None
+
+    @property
+    def start_minute(self) -> int | None:
+        return int(self.starts[:2]) * 60 + int(self.starts[3:5]) if self.starts else None
+
+
+def local_now() -> datetime:
+    """Now in Sweden: the clock the leagues' start times and the banner's 'today' are read in."""
+    return datetime.now(ZoneInfo("Europe/Stockholm"))
 
 
 @dataclass(frozen=True)

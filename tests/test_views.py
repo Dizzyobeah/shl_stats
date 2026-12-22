@@ -160,6 +160,7 @@ def test_season_standings_link_each_team_to_its_page_and_name_the_champion():
     assert cell["text"] == "Skellefteå" and cell["href"] == "/shl/team/SAIK"
     assert view.champion_line() == "SM champions: Skellefteå"
     assert SeasonView("shl", "2019/2020", [STANDING], None).champion_line() == "No SM champion (no playoffs, or the final was not decided)"
+    assert SeasonView("hockeyallsvenskan", "2025/2026", [STANDING], ("A", "IF Björklöven")).champion_line() == "Playoff winner: IF Björklöven"  # not an SM title
 
 
 CLUB_ROW = {"team_uuid": "50e6-50e6DYeWM", "owner_instance_id": "saik1_saik", "founded": "1921", "titles": "3 st (1978, 2013, 2014)",

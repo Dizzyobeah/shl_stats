@@ -11,7 +11,7 @@ from typing import Callable
 
 import requests
 
-from models import REGIONS, CupTie, DistrictClub, Game, GameRecord, Standing, SweLeague, extra_series, pick_series
+from models import REGIONS, CupTie, DistrictClub, Fixture, Game, GameRecord, Standing, SweLeague, extra_series, pick_series
 from playoff import Playoff
 
 BASE = "https://stats.swehockey.se"
@@ -121,6 +121,9 @@ class Swehockey:
 
     def schedule(self, series: int) -> list[GameRecord]:
         return schedule(self.get(f"/ScheduleAndResults/Schedule/{series}"))
+
+    def fixtures(self, series: int) -> list[Fixture]:
+        return fixtures(self.get(f"/ScheduleAndResults/Schedule/{series}"))
 
     def clubs(self) -> list[DistrictClub]:
         """Every club of the 22 district pages, tagged with its region and landskap."""
@@ -314,6 +317,25 @@ def schedule(page: str) -> list[GameRecord]:
         tail = cells[i + 2:][:-1 if grouped else None]  # period scores, attendance, venue
         out.append(GameRecord(f"swe:{game_id[1]}", date, home_name=home.strip(), away_name=away.strip(), home_goals=int(score[1]),
                               away_goals=int(score[2]), venue=(tail[-1] or None) if tail else None, attendance=next((int(c) for c in tail if c.isdigit()), None)))
+    return out
+
+
+def fixtures(page: str) -> list[Fixture]:
+    """Every game row of a series' 'Schedule' page with a start time: not played yet ('scheduled'), or with a result ('live'; the page
+    does not say when a game is over, so the importer decides). Like `schedule`: the date may share the time's cell, a day's later rows
+    may omit it, and the arena is the last cell (Hockeyettan's trailing 'Group' cell is dropped)."""
+    out, grouped, day = [], bool(re.search(r"<th[^>]*>\s*Group\s*</th>", page)), None
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
+        cells = [_text(c) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)]
+        cells = cells[:-1] if grouped else cells
+        parts = [m for c in cells if (m := re.fullmatch(r"(?:(\d{4}-\d\d-\d\d) ?)?(\d\d:\d\d)?", c)) and (m[1] or m[2])]
+        date, clock = next((m[1] for m in parts if m[1]), None), next((m[2] for m in parts if m[2]), None)
+        score = next((m for c in cells if (m := re.fullmatch(r"(\d+) - (\d+)", c))), None)
+        teams = next((c for c in cells if " - " in c and not re.fullmatch(r"\d+ - \d+", c)), None)
+        day = date or day
+        if clock and day and teams:
+            home, _, away = teams.partition(" - ")
+            out.append(Fixture(day, clock, home.strip(), away.strip(), cells[-1] or None, *((int(score[1]), int(score[2]), "live") if score and "/Game/Events/" in tr else (None, None, "scheduled"))))
     return out
 
 

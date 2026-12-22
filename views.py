@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from counts import GoalieBook, Honours, GoalieCareer, SkaterBook, SkaterCareer, TeamAsset, Title, player_link, team_link
-from models import LEAGUES, SERIES_KIND_LABEL, SWE_LEAGUES, GameRecord, GoalieGame, SkaterGame, series_kind, zone_of
+from models import LEAGUES, SERIES_KIND_LABEL, SWE_LEAGUES, Fixture, GameRecord, GoalieGame, SkaterGame, series_kind, zone_of
 
 NAMES = {"shl": "SHL (Elitserien, men)", "sdhl": "SDHL (women)"}
 LEAGUE_LABELS = {"shl": "SHL", "sdhl": "SDHL"} | {k: lg.label for k, lg in SWE_LEAGUES.items()}  # the league menu, in this order
@@ -184,6 +184,24 @@ class TeamGames:
                  f"{g.home_goals}-{g.away_goals}" if g.is_home(me) else f"{g.away_goals}-{g.home_goals}", g.result_for(me), g.venue, g.attendance)
                 for g in self.games]
         return whole(pd.DataFrame(rows, columns=["Datum", "H/B", "Motstånd", "Resultat", "Utfall", "Arena", "Publik"]))
+
+
+STATE_LABEL = {"scheduled": "", "live": "Live", "final": "Final"}
+
+
+def todays_games(league: str, fixtures: list[Fixture], assets: dict[str, TeamAsset]) -> dict | None:
+    """The day's games as a table, by start time: Time, the clubs (logo before the name, like the standings), the score so far or
+    final, its state (Live/Final) and the arena. None when there are none."""
+    def club(name: str, team_id: str | None) -> dict:
+        a = assets.get(team_id) or TeamAsset.fallback(team_id or name)
+        return {"text": name, **({"href": team_link(league, team_id)} if team_id else {}), "logo": a.logo, "colour": a.colour}
+
+    if not fixtures:
+        return None
+    fixtures = sorted(fixtures, key=lambda f: f.starts or "")
+    df = pd.DataFrame([(f.starts or "", f.home_name, f.away_name, "" if f.home_goals is None else f"{f.home_goals}-{f.away_goals}" + (f" {f.decided_in.upper()}" if f.decided_in else ""),
+                        STATE_LABEL[f.state], f.venue or "") for f in fixtures], columns=["Time", "Home", "Away", "Result", "Status", "Arena"])
+    return table(df, parts={"Home": [club(f.home_name, f.home_id) for f in fixtures], "Away": [club(f.away_name, f.away_id) for f in fixtures]})
 
 
 class PlayerView:
@@ -397,8 +415,8 @@ class SeasonView:
 
     def champion_line(self) -> str:
         if self.champion:
-            return f"SM champions: {self.champion[1]}"
-        return "No SM champion (no playoffs, or the final was not decided)"
+            return f"{'Playoff winner' if self.league in SWE_LEAGUES else 'SM champions'}: {self.champion[1]}"
+        return "No playoff winner (no playoffs, or the final was not decided)" if self.league in SWE_LEAGUES else "No SM champion (no playoffs, or the final was not decided)"
 
 
 class SeriesTree:

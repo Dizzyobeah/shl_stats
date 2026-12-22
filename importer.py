@@ -9,6 +9,7 @@ import pathlib
 import re
 import socket
 import sys
+import threading
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -21,7 +22,7 @@ from PIL import Image
 import db
 from counts import TeamMatcher, fallback_colour
 from league_site import HEADERS, LeagueSite
-from models import LEAGUES, SWE_LEAGUES, GameRecord, Goalie, Skater, Standing, extra_series
+from models import LEAGUES, SWE_LEAGUES, Fixture, GameRecord, Goalie, Skater, Standing, extra_series, local_now, series_kind
 from playoff import Playoff
 from swehockey import GoalieMatcher, SweGoalie, SweSkater, Swehockey, TeamCodes, mark_ranked
 
@@ -135,14 +136,17 @@ class ChampionFinder:
     def __init__(self, sites: dict[str, LeagueSite], swe: Swehockey) -> None:
         self.sites, self.swe = sites, swe
 
-    def find(self, season: dict, teams: dict[str, str]) -> tuple[str, str | None] | None:
-        """(champion id, beaten finalist's id or None) of the first source whose winner matches a club."""
+    def find(self, season: dict, teams: dict[str, str], finals: tuple[list[int], list[int]] = ((), ())) -> tuple[str, str | None] | None:
+        """(champion id, beaten finalist's id or None) of the first source whose winner matches a club. A Swehockey-only league's
+        `finals` are its separate final series (before, after the playoff page): Hockeyettan's playoff pages only give each group's winner."""
         league, matcher = season["league"], TeamMatcher(teams)
         sources = []
-        if LEAGUES[league].has_games and season["playoff_ssgt"]:
+        if league in LEAGUES and LEAGUES[league].has_games and season["playoff_ssgt"]:
             sources.append(lambda: Playoff(self.sites[league].games(season["playoff_ssgt"])).final())
+        sources += [lambda sid=sid: self.swe.final(sid) for sid in finals[0]]
         if season["swe_playoff"]:
             sources.append(lambda: self.swe.final(season["swe_playoff"]))
+        sources += [lambda sid=sid: self.swe.final(sid) for sid in finals[1]]
         for source in sources:
             try:
                 final = source()
@@ -403,16 +407,17 @@ class Importer:
                     self.store.mark_loaded(league, name, stage, "stats")
 
     def update_champions(self, league: str) -> None:
-        """The SM champion of each closed final, looked up once (a final with no champion found is final too: 2019/20 had none)."""
+        """The winner of each closed final (the SM champion for SHL and SDHL, the playoff winner for a Swehockey-only league), looked up
+        once (a final with no champion found is final too: 2019/20 had none)."""
         for s in self.store.seasons_without_champion(league):
             league, name = s["league"], s["name"]
-            if league in SWE_LEAGUES or self.store.is_loaded(league, name, "playoffs", "champion"):
-                continue  # a Swehockey-only league has no SM final to find
+            if self.store.is_loaded(league, name, "playoffs", "champion"):
+                continue
             if (league, name) in NO_CHAMPION:
                 self.store.mark_loaded(league, name, "playoffs", "champion")
                 continue
-            teams = self.store.league_teams(league, name)
-            found = self.champions.find(s, teams)
+            teams = self.store.league_teams(league, name) or self.store.league_teams(league)  # a cup season has no table: any club of the league
+            found = self.champions.find(s, teams, self.final_series(league, name))
             self.store.mark_loaded(league, name, "playoffs", "champion")
             if not found:
                 print(league, name, "champion not found", flush=True)
@@ -420,6 +425,14 @@ class Importer:
             tid, finalist = found
             self.store.set_champion(league, name, tid, teams[tid], finalist)
             print(league, name, "champion", teams[tid], flush=True)
+
+    def final_series(self, league: str, season: str) -> tuple[list[int], list[int]]:
+        """A Swehockey-only league's separate final series of a season: those named '... Finalen' (the one that decides the league), and
+        the final-kind ones (the playoff page's own final comes first). Nothing for the league-site leagues."""
+        if league not in SWE_LEAGUES:
+            return [], []
+        menu = [(r["series_id"], r["name"]) for r in self.store.swe_series(league, season)]
+        return [i for i, n in menu if n.endswith("Finalen")], [i for i, n in menu if series_kind(n) == "final" and not n.endswith("Finalen")]
 
     # ---- games, profiles and game logs
     def fill_team_uuids(self, league: str) -> None:
@@ -464,6 +477,45 @@ class Importer:
                 if state == "closed":
                     self.store.mark_loaded(league, name, stage, "games")
                 time.sleep(self.pause)
+
+    GAME_LENGTH = 180  # minutes after the start when a Swehockey game with a result is taken as over (its page has no state)
+
+    def sync_fixtures(self, league: str, first: str, last: str | None = None, clubs: set[str] | None = None) -> None:
+        """Read the active season's games dated first..last again and replace what is stored for those days: from the clubs' pages on the
+        league site (SHL; only `clubs` if given, their uuids) where it has a games module, else from the Swehockey schedule (SDHL and the
+        Swehockey-only leagues: Hockeyettan's parent lists both groups, so no duplicates). Clubs get our team ids, for their logos."""
+        active = next((s for s in self.store.seasons(league) if "active" in (s["state"], s["playoff_state"])), None)
+        if not active:
+            return
+        try:
+            if league not in SWE_LEAGUES and self.sites[league].league.has_games and active["ssgt"]:
+                site, uuids = self.sites[league], self.store.team_ids_by_uuid()
+                found: dict[str, Fixture] = {}
+                for t in site.standings(active["ssgt"]):
+                    if clubs is None or t.team_uuid in clubs:
+                        found |= site.club_games(t.team_uuid)
+                        time.sleep(self.pause)
+                fixtures = [replace(f, home_id=uuids.get(f.home_uuid), away_id=uuids.get(f.away_uuid)) for f in found.values()]
+            else:
+                series = sorted({i for *_, ids in stages(active, self.extra_stages(league, active)) for i in ids})
+                matcher = TeamMatcher(self.store.league_teams(league, active["name"]))
+                now = local_now()
+                fixtures = [self.settle(replace(f, home_id=matcher.match(f.home_name), away_id=matcher.match(f.away_name)), now)
+                            for sid in series for f in self.swe.fixtures(sid)]
+        except requests.RequestException as e:
+            print(league, "fixtures skipped:", repr(e), flush=True)
+            return
+        fixtures = list(dict.fromkeys(f for f in fixtures if f.played_on >= first and (last is None or f.played_on <= last)))
+        self.store.replace_fixtures(league, fixtures, first, last)
+
+    def settle(self, f: Fixture, now: datetime) -> Fixture:
+        """A Swehockey game with a result is live until its start plus a game's length, then final."""
+        start = datetime.fromisoformat(f"{f.played_on}T{f.starts}").replace(tzinfo=now.tzinfo)
+        return replace(f, state="final") if f.state == "live" and now >= start + timedelta(minutes=self.GAME_LENGTH) else f
+
+    def import_fixtures(self, league: str) -> None:
+        """The daily run: every game of the active season from today on."""
+        self.sync_fixtures(league, local_now().date().isoformat())
 
     def fill_row_clubs(self, league: str) -> None:
         """Give rows without a club uuid (Swehockey rows) their club key, so team pages list those players too: the uuid the site's
@@ -615,6 +667,7 @@ class Importer:
         self.fill_team_uuids(league)
         self.fill_row_clubs(league)
         self.import_games(league)
+        self.import_fixtures(league)
         self.import_team_stats(league)
         self.import_clubs(league)
         self.import_profiles(league)
@@ -674,6 +727,52 @@ class Worker:
                 time.sleep(self.poll)
 
 
+LIVE_SECONDS = int(os.environ.get("LIVE_SYNC_SECONDS", "120"))   # how often a league's games are read while any is on
+LIVE_WINDOW = 300                                                # minutes after a game's start we keep reading it: a postponed game never ends
+
+
+class LiveSync:
+    """Keeps today's games of one league current. Every `interval` seconds it looks at the stored fixtures of today and, while one has
+    started and is not final (until it is over, or LIVE_WINDOW has passed), reads that league's games again, so the banner shows the live
+    score; a later game starts the next round of reads, and between games nothing is fetched. Each league has its own LiveSync (own thread
+    and connection), so a league never waits for another or for the full refreshes; the session lock `live:<league>` lets only one
+    importer instance run a league's."""
+
+    def __init__(self, importer: Importer, league: str, interval: float = LIVE_SECONDS, now=local_now) -> None:
+        self.importer, self.store, self.league, self.interval, self.now = importer, importer.store, league, interval, now
+
+    @staticmethod
+    def due(fixtures: list[Fixture], now: datetime) -> bool:
+        minute = now.hour * 60 + now.minute
+        return any(f.state != "final" and f.start_minute is not None and f.start_minute <= minute < f.start_minute + LIVE_WINDOW for f in fixtures)
+
+    def tick(self) -> bool:
+        """Read today's games if one is on; True when it did."""
+        now = self.now()
+        today = now.date().isoformat()
+        rows = self.store.fixtures_on(self.league, today)
+        if not self.due(rows, now):
+            return False
+        ids = [i for f in rows for i in (f.home_id, f.away_id)]
+        clubs = {self.store.team_uuid(i) for i in ids} if all(ids) else None  # only the clubs playing today (all of them if one is unknown)
+        self.importer.sync_fixtures(self.league, today, today, clubs)
+        return True
+
+    def run(self) -> None:
+        while True:
+            try:
+                if self.store.try_lock(f"live:{self.league}"):
+                    self.tick()
+            except Exception as e:  # a failed read must not end the league's scheduler
+                print(self.league, "live sync failed:", repr(e), flush=True)
+            time.sleep(self.interval)
+
+
+def live_leagues() -> list[str]:
+    """The leagues with a banner of their own: every league but a Hockeyettan-style group that only lives on under its parent."""
+    return [k for k in ALL_LEAGUES if not (k in SWE_LEAGUES and SWE_LEAGUES[k].parent)]
+
+
 def instance_name() -> str:
     return f"{socket.gethostname()}-{os.getpid()}"
 
@@ -684,4 +783,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["queue"]:
         Worker(Importer.connect(), instance_name()).queue(sys.argv[2:])
     else:
+        for league in live_leagues():  # one scheduler per league, each with its own connection
+            threading.Thread(target=lambda lg=league: LiveSync(Importer.connect(), lg).run(), name=f"live-{league}", daemon=True).start()
         Worker(Importer.connect(), instance_name()).run()

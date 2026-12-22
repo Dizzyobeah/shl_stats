@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { LOADING, Notice, Skeleton } from "@/components/bits";
 import { StatTable } from "@/components/StatTable";
-import { standings } from "@/lib/data";
+import { LiveRefresh } from "@/components/LiveRefresh";
+import { standings, today } from "@/lib/data";
 import { league } from "@/lib/menu";
 import type { Section } from "@/lib/types";
 
@@ -23,10 +24,32 @@ async function Home({ params }: PageProps<"/[league]">) {
       {data.sections.length ? (
         <>
           <p className="caption">Updated daily. <a href={data.source} rel="noreferrer">The league&apos;s own page</a></p>
+          <Suspense><Today league={key} /></Suspense>
           {data.sections.map((sec) => <Block key={sec.title} sec={sec} />)}
         </>
       ) : <Notice>{LOADING}</Notice>}
     </>
+  );
+}
+
+const HEADING = { today: "Games today", upcoming: "Next games", latest: "Latest games" } as const;
+
+// The day's games under the caption: start time, clubs with their logos, the score while it is on and when it is over.
+async function Today({ league }: { league: string }) {
+  const data = await today(league);
+  if (!data) return null;
+  return (
+    <section>
+      {data.kind === "over" ? (
+        <><h2>Season over</h2><p className="caption">{data.winner ? `${data.winner} won ${data.decided === "playoffs" ? "the title" : "the regular season"}.` : "The season is over."}</p></>
+      ) : (
+        <>
+          <h2>{HEADING[data.kind]}, {data.date}</h2>
+          {data.table && <StatTable table={data.table} />}
+        </>
+      )}
+      {data.live && <LiveRefresh />}
+    </section>
   );
 }
 

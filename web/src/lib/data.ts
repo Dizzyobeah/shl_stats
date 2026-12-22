@@ -2,7 +2,7 @@
 // so the importer's call to /api/revalidate after a league's refresh replaces it at once. Only the server runs this file.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import type { Games, Leaders, Player, Race, Search, Season, Series, Standings, Team, Titles } from "./types";
+import type { Games, Leaders, Player, Race, Search, Season, Series, Standings, Team, Titles, Today } from "./types";
 
 const API = process.env.API_URL ?? "http://localhost:8000";
 
@@ -28,6 +28,14 @@ export async function standings(league: string) {
   cacheLife("days");
   cacheTag(league);
   return get<Standings>(path(league, "standings"));
+}
+
+// Today's games change while they are on (the importer reads them every two minutes), so this is the one read that is not kept for a day.
+export async function today(league: string) {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(league);
+  return get<Today>(path(league, "today"));
 }
 
 export async function titles(league: string, kind?: string) {

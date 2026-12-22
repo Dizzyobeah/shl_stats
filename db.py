@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from counts import TeamAsset
-from models import ClubInfo, CupTie, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import ClubInfo, CupTie, Fixture, GameRecord, Goalie, GoalieGame, PlayerProfile, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 
 def connect() -> psycopg.Connection:
@@ -276,11 +276,45 @@ class Store:
     def game_seasons(self, league: str) -> list[str]:
         return [r["season"] for r in self._q("SELECT DISTINCT season FROM game WHERE league = %s ORDER BY season DESC", (league,))]
 
-    def team_games(self, league: str, season: str, team_id: str) -> list[GameRecord]:
+    @staticmethod
+    def _game_records(rows: list[dict]) -> list[GameRecord]:
         names = [f.name for f in fields(GameRecord) if not f.metadata.get("skip")]
-        rows = self._q("SELECT * FROM game WHERE league = %s AND season = %s AND (home_id = %s OR away_id = %s) ORDER BY played_on, game_uuid",
-                       (league, season, team_id, team_id))
         return [GameRecord(**{n: (str(r[n]) if n == "played_on" else r[n]) for n in names}) for r in rows]
+
+    def team_games(self, league: str, season: str, team_id: str) -> list[GameRecord]:
+        return self._game_records(self._q("SELECT * FROM game WHERE league = %s AND season = %s AND (home_id = %s OR away_id = %s) ORDER BY played_on, game_uuid",
+                                          (league, season, team_id, team_id)))
+
+    def latest_games(self, league: str) -> list[GameRecord]:
+        """The games of the newest day with any played."""
+        return self._game_records(self._q("SELECT * FROM game WHERE league = %s AND played_on = (SELECT max(played_on) FROM game WHERE league = %s) ORDER BY game_uuid",
+                                          (league, league)))
+
+    FIXTURE_COLUMNS = ("played_on", "starts", "home_name", "away_name", "venue", "home_goals", "away_goals", "state", "decided_in", "home_id", "away_id")
+
+    def replace_fixtures(self, league: str, fixtures: list[Fixture], first: str, last: str | None = None) -> None:
+        """Replace a league's fixtures dated first..last (no end: from `first` on) with `fixtures`."""
+        cols = self.FIXTURE_COLUMNS
+        with self.conn.transaction():
+            self.conn.execute("DELETE FROM fixture WHERE league = %s AND played_on >= %s AND (%s::date IS NULL OR played_on <= %s)", (league, first, last, last))
+            for f in fixtures:
+                self.conn.execute(f"INSERT INTO fixture (league, {', '.join(cols)}) VALUES (%s{', %s' * len(cols)})", (league, *(getattr(f, c) for c in cols)))
+
+    def fixtures_on(self, league: str, day: str) -> list[Fixture]:
+        cols = self.FIXTURE_COLUMNS
+        return [Fixture(**{c: (str(r[c]) if c == "played_on" else r[c]) for c in cols}) for r in
+                self._q("SELECT * FROM fixture WHERE league = %s AND played_on = %s ORDER BY starts, home_name", (league, day))]
+
+    def fixtures_from(self, league: str, day: str) -> list[Fixture]:
+        """The games of the first day with any from `day` on (today's, else the next game day's); none once the season has no more."""
+        cols = self.FIXTURE_COLUMNS
+        return [Fixture(**{c: (str(r[c]) if c == "played_on" else r[c]) for c in cols}) for r in
+                self._q("""SELECT * FROM fixture WHERE league = %s AND played_on = (SELECT min(played_on) FROM fixture WHERE league = %s AND played_on >= %s)
+                           ORDER BY starts, home_name""", (league, league, day))]
+
+    def try_lock(self, key: str) -> bool:
+        """Take a session lock named `key` (held while this connection lives; asking again by the holder succeeds): one instance does a job."""
+        return self._one("SELECT pg_try_advisory_lock(hashtext(%s)) AS ok", (key,))["ok"]
 
     # ---- search and the season and club pages (web)
     def season_standings(self, league: str, season: str) -> list[dict]:

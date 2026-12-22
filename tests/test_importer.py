@@ -325,6 +325,9 @@ class FixtureStore(GameStore):
     def fixtures_on(self, league, day):
         return self.today
 
+    def fixtures_from(self, league, day):
+        return self.today
+
     def replace_fixtures(self, league, fixtures, first, last=None):
         self.fixtures.append((league, fixtures, first, last))
 
@@ -369,6 +372,24 @@ def test_sync_fixtures_for_the_swehockey_leagues_reads_the_schedule_and_ends_a_g
     closed = FixtureStore([season()])
     importer(closed, sites={"shl": FixtureSite("shl")}).import_fixtures("shl")
     assert closed.fixtures == []
+
+
+def test_live_sync_loads_the_whole_schedule_when_none_is_stored_and_looks_again_at_most_hourly():
+    at = lambda hhmm: datetime(2026, 12, 22, int(hhmm[:2]), int(hhmm[3:]), tzinfo=timezone.utc)
+    clock = {"now": at("10:00")}
+    store, site = FixtureStore([season(state="active")], []), FixtureSite("shl")
+    live = LiveSync(importer(store, sites={"shl": site}), "shl", now=lambda: clock["now"])
+    assert not live.tick() and site.read == ["ua", "ub", "uc"] and store.fixtures[0][2:] == ("2026-12-22", None)  # no game today: all clubs, the season from today
+    clock["now"] = at("10:30")
+    live.tick()
+    assert len(store.fixtures) == 1                                      # not again within the hour
+    clock["now"] = at("11:00")
+    live.tick()
+    assert len(store.fixtures) == 2                                      # an hour on, still nothing stored: looked for again
+    store.today = [Fixture("2026-12-26", "17:00", "Alpha", "Beta", home_id="A", away_id="B")]
+    clock["now"] = at("12:00")
+    live.tick()
+    assert len(store.fixtures) == 2                                      # a schedule is stored: nothing to load
 
 
 def test_live_sync_reads_only_between_a_games_start_and_its_end_for_the_clubs_playing():

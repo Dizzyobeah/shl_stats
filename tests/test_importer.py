@@ -392,6 +392,18 @@ def test_live_sync_loads_the_whole_schedule_when_none_is_stored_and_looks_again_
     assert len(store.fixtures) == 2                                      # a schedule is stored: nothing to load
 
 
+def test_live_sync_runs_on_the_swedish_clock_not_utc():
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    from models import local_now
+    game = Fixture("2026-12-26", "18:00", "Alpha", "Beta")                           # 18:00 Swedish time = 17:00 UTC in winter
+    sweden = lambda h, m, y=2026, mo=12, d=26: datetime(y, mo, d, h, m, tzinfo=ZoneInfo("Europe/Stockholm"))
+    assert not LiveSync.due([game], sweden(17, 59)) and LiveSync.due([game], sweden(18, 0))
+    summer = Fixture("2027-07-10", "19:00", "Alpha", "Beta")                          # 19:00 Swedish time = 17:00 UTC in summer
+    assert not LiveSync.due([summer], sweden(18, 59, 2027, 7, 10)) and LiveSync.due([summer], sweden(19, 0, 2027, 7, 10))
+    assert local_now().utcoffset() in (timedelta(hours=1), timedelta(hours=2)) and local_now().tzinfo == ZoneInfo("Europe/Stockholm")
+
+
 def test_live_sync_reads_only_between_a_games_start_and_its_end_for_the_clubs_playing():
     at = lambda hhmm: datetime(2026, 12, 26, int(hhmm[:2]), int(hhmm[3:]), tzinfo=timezone.utc)
     f = lambda starts, state="scheduled": Fixture("2026-12-26", starts, "Alpha", "Beta", home_id="A", away_id="B", state=state)

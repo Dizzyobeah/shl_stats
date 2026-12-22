@@ -135,4 +135,16 @@ def test_club_games_reads_upcoming_and_played_games_with_score_and_state():
     games = LeagueSite(LEAGUES["shl"], http).club_games("ua")
     assert (games["g1"].state, games["g1"].home_goals) == ("scheduled", None)
     assert (games["g2"].state, games["g2"].home_goals, games["g2"].away_goals) == ("live", 1, 0)
-    assert (games["g3"].state, games["g3"].decided_in, games["g3"].home_uuid, games["g3"].starts, games["g3"].venue) == ("final", "ot", "ua", "17:00", "Arena")
+    assert (games["g3"].state, games["g3"].decided_in, games["g3"].home_uuid, games["g3"].venue) == ("final", "ot", "ua", "Arena")
+
+
+def test_club_games_start_in_swedish_time_winter_and_summer_and_across_midnight():
+    """startDateTime is UTC: 18:00Z is 19:00 in winter (CET), 20:00 in summer (CEST); 23:30Z is already the next day in Sweden."""
+    team = lambda uuid: {"uuid": uuid, "names": {"short": uuid}, "score": "N/A"}
+    at = lambda uuid, when: {"uuid": uuid, "startDateTime": when, "state": "pre-game", "homeTeamInfo": team("a"), "awayTeamInfo": team("b")}
+    http = FakeHttp(Resp({"upcomingGames": [at("winter", "2026-12-22T18:00:00.000Z"), at("summer", "2027-07-10T18:00:00.000Z"), at("late", "2026-12-22T23:30:00.000Z"),
+                                            at("before", "2027-03-27T23:30:00.000Z"), at("still winter", "2027-03-28T00:30:00.000Z"), at("after", "2027-03-28T01:30:00.000Z")]}), Resp({}))
+    games = LeagueSite(LEAGUES["shl"], http).club_games("a")
+    assert [(k, g.played_on, g.starts) for k, g in games.items()] == [
+        ("winter", "2026-12-22", "19:00"), ("summer", "2027-07-10", "20:00"), ("late", "2026-12-23", "00:30"),
+        ("before", "2027-03-28", "00:30"), ("still winter", "2027-03-28", "01:30"), ("after", "2027-03-28", "03:30")]  # clocks go forward at 01:00Z on 28 March 2027

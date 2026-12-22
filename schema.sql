@@ -131,6 +131,15 @@ CREATE TABLE IF NOT EXISTS game (
 CREATE INDEX IF NOT EXISTS game_home ON game (league, home_id);
 CREATE INDEX IF NOT EXISTS game_away ON game (league, away_id);
 
+-- The games of today and later, kept current by the importer (daily for the whole season, every few minutes for today's games
+-- while they are on): the banner on the standings page. state: scheduled, live or final.
+CREATE TABLE IF NOT EXISTS fixture (
+  league text NOT NULL, played_on date NOT NULL, starts text, home_name text NOT NULL, away_name text NOT NULL, venue text,
+  home_goals bigint, away_goals bigint, state text NOT NULL DEFAULT 'scheduled' CHECK (state IN ('scheduled', 'live', 'final')),
+  decided_in text, home_id text, away_id text
+);
+CREATE INDEX IF NOT EXISTS fixture_day ON fixture (league, played_on);
+
 -- A player's bio and portrait, one row per player and league (from the league site's profile page).
 CREATE TABLE IF NOT EXISTS player (
   league text NOT NULL, player_uuid text NOT NULL, full_name text NOT NULL,

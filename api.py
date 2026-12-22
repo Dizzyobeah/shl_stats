@@ -14,9 +14,9 @@ from psycopg_pool import ConnectionPool
 import db
 from counts import GoalieBook, Honours, Race, SearchIndex, SkaterBook, Title
 from counts import TeamMatcher
-from models import SWE_LEAGUES, Goalie, Skater, sm_league
+from models import SWE_LEAGUES, Fixture, Goalie, Skater, local_now, sm_league
 from views import (LEAGUE_LABELS, NAMES, RACE_TITLE, STAGE, STAGE_LABELS, STANDINGS_SOURCE, TITLE_CAPTION, cup_sections, LeaderSpec, PlayerView, SeasonView, SeriesTree, TeamGames,
-                   TeamView, league_stages, table, title_rows)
+                   TeamView, league_stages, table, title_rows, todays_games)
 
 POOL: ConnectionPool | None = None
 
@@ -113,6 +113,33 @@ def standings(league: str, s: db.Store = Depends(store)) -> dict:
     sections = cup_sections(s.cup_rows(league, season)) + [{"title": t, "table": tab} for t, tab in
                                                           SeasonView(league, season, rows, None, s.team_assets()).group_tables(LEAGUE_LABELS[league])] if rows else []
     return {"ready": bool(s.ready(league)), "season": season if rows else None, "source": STANDINGS_SOURCE[league], "sections": sections}
+
+
+@app.get("/{league}/today")
+def today(league: str, s: db.Store = Depends(store)) -> dict:
+    """The banner on the standings page, never empty until the season is over: `kind` is 'today' (today's games, with the live score),
+    'upcoming' (none today: the next game day's), 'latest' (none left to schedule but the season still runs, e.g. between playoff rounds:
+    the newest played day's games) or 'over' (the playoffs are done: no table, the `winner` instead: the champion or playoff winner (`decided` playoffs), else the table leader (`decided` table)).
+    `live`: a game is on, so the page refreshes itself."""
+    league = known(league)
+    day = local_now().date().isoformat()
+    fixtures, winner, decided = s.fixtures_from(league, day), None, "playoffs"
+    kind = "today" if fixtures and fixtures[0].played_on == day else "upcoming"
+    if not fixtures:
+        newest = (s.seasons(league) or [None])[0]
+        if newest and (newest["playoff_state"] or newest["state"]) == "closed":
+            kind = "over"
+            champion = s.season_champion(league, newest["name"])
+            table_rows = s.season_standings(league, newest["name"])
+            winner = champion[1] if champion else (table_rows[0]["team_name"] if table_rows else None)
+            decided = "playoffs" if champion else "table"  # no final found: only the regular season's winner is known
+        else:
+            kind = "latest"
+            fixtures = [Fixture(g.played_on, None, g.home_name or "", g.away_name or "", g.venue, g.home_goals, g.away_goals, "final", g.decided_in, g.home_id, g.away_id)
+                        for g in s.latest_games(league) if g.home_goals is not None]
+    date = fixtures[0].played_on if fixtures else day
+    return {"date": date, "kind": kind, "winner": winner, "decided": decided, "live": any(f.state == "live" for f in fixtures),
+            "table": todays_games(league, fixtures, s.team_assets())}
 
 
 @app.get("/{league}/titles")

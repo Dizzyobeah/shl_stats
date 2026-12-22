@@ -124,3 +124,15 @@ def test_club_reads_the_club_page_of_the_league_site():
     c = LeagueSite(LEAGUES["sdhl"], http).club("4b32-ebbfwH5fA")
     assert (c.team_uuid, c.founded, c.arena, c.owner_instance_id) == ("4b32-ebbfwH5fA", "1999", "Sundsvall Arena", "sde1_sde")
     assert http.calls[0][0] == "https://www.sdhl.se/api/sports-v2/teams/4b32-ebbfwH5fA"
+
+
+def test_club_games_reads_upcoming_and_played_games_with_score_and_state():
+    team = lambda uuid, name, score: {"uuid": uuid, "names": {"short": name}, "score": score}
+    game = lambda uuid, state, hs, aws, **kw: {"uuid": uuid, "startDateTime": "2026-12-26T17:00:00.000Z", "state": state, "overtime": False, "shootout": False,
+                                                "venueInfo": {"name": "Arena"}, "homeTeamInfo": team("ua", "Alpha", hs), "awayTeamInfo": team("ub", "Beta", aws), **kw}
+    http = FakeHttp(Resp({"upcomingGames": [game("g1", "pre-game", "N/A", "N/A"), game("g2", "period-2", "1", "0")]}),
+                    Resp({"playedGames": [game("g3", "post-game", "4", "3", overtime=True)]}))
+    games = LeagueSite(LEAGUES["shl"], http).club_games("ua")
+    assert (games["g1"].state, games["g1"].home_goals) == ("scheduled", None)
+    assert (games["g2"].state, games["g2"].home_goals, games["g2"].away_goals) == ("live", 1, 0)
+    assert (games["g3"].state, games["g3"].decided_in, games["g3"].home_uuid, games["g3"].starts, games["g3"].venue) == ("final", "ot", "ua", "17:00", "Arena")

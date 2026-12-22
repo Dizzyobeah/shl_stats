@@ -4,7 +4,7 @@ import re
 
 import requests
 
-from models import ClubInfo, Game, GameRecord, Goalie, GoalieGame, League, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
+from models import ClubInfo, Fixture, Game, GameRecord, Goalie, GoalieGame, League, PlayerProfile, SeasonCatalog, SeasonIds, Skater, SkaterGame, Standing, TeamSeason
 
 HEADERS = {"User-Agent": "hockey-stats/0.1"}
 STANDINGS_PAGE = "https://www.shl.se/game-stats/standings/standings"
@@ -73,6 +73,20 @@ class LeagueSite:
         module = self._games_module(ssgt)
         rows = {r["info"]["gameId"]: r for r in module["stats"]}
         return [GameRecord.from_site(g, rows[g["id"]]) for g in module["games"].values() if g.get("played") and g["id"] in rows]
+
+    def club_games(self, team_uuid: str) -> dict[str, Fixture]:
+        """A club's games to come and played (sports-v2/upcoming-games and played-games), by game uuid, with the score and whether the
+        game is 'pre-game' (scheduled), 'post-game' (final) or anything else (live). The start time is local although it ends in Z."""
+        out = {}
+        for ep, key in (("upcoming-games", "upcomingGames"), ("played-games", "playedGames")):
+            data = self._get(f"{self.league.site}/api/sports-v2/{ep}/{team_uuid}", params={"gamePlace": ""}).json()
+            for g in data.get(key, []):
+                h, a, state = g["homeTeamInfo"], g["awayTeamInfo"], {"pre-game": "scheduled", "post-game": "final"}.get(g["state"], "live")
+                goals = lambda t: int(t["score"]) if str(t.get("score")).isdigit() else None
+                out[g["uuid"]] = Fixture(g["startDateTime"][:10], g["startDateTime"][11:16], h["names"]["short"], a["names"]["short"], (g.get("venueInfo") or {}).get("name"),
+                                         goals(h), goals(a), state, "so" if g.get("shootout") else "ot" if g.get("overtime") else None,
+                                         home_uuid=h["uuid"], away_uuid=a["uuid"])
+        return out
 
     def club(self, team_uuid: str) -> ClubInfo:
         """The club page's data (sports-v2/teams: founding, titles, address, contacts, staff, website)."""

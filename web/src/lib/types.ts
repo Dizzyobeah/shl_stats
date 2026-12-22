@@ -46,6 +46,7 @@ export type Season = { name: string; champion_line: string; standings: Table; se
 export type CupTie = { tie: string; home: string; away: string; score: string };
 export type Section = { title: string; table?: Table; rounds?: { name: string; ties: CupTie[] }[] };
 export type Standings = { ready: boolean; season: string | null; source: string; sections: Section[] };
+export type Today = { date: string; kind: "today" | "upcoming" | "latest" | "over"; winner: string | null; decided: "playoffs" | "table"; live: boolean; table: Table | null };
 export type Series = { title: string; tree: SeriesSeason[] };
 
 export type Games = {

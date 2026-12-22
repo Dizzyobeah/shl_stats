@@ -323,7 +323,8 @@ def schedule(page: str) -> list[GameRecord]:
 def fixtures(page: str) -> list[Fixture]:
     """Every game row of a series' 'Schedule' page with a start time: not played yet ('scheduled'), or with a result ('live'; the page
     does not say when a game is over, so the importer decides). Like `schedule`: the date may share the time's cell, a day's later rows
-    may omit it, and the arena is the last cell (Hockeyettan's trailing 'Group' cell is dropped)."""
+    may omit it, and the arena is the last cell (Hockeyettan's trailing 'Group' cell is dropped). Times are Swedish time already; 00:00 is a
+    time not set yet, so `starts` is None."""
     out, grouped, day = [], bool(re.search(r"<th[^>]*>\s*Group\s*</th>", page)), None
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
         cells = [_text(c) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)]
@@ -335,7 +336,8 @@ def fixtures(page: str) -> list[Fixture]:
         day = date or day
         if clock and day and teams:
             home, _, away = teams.partition(" - ")
-            out.append(Fixture(day, clock, home.strip(), away.strip(), cells[-1] or None, *((int(score[1]), int(score[2]), "live") if score and "/Game/Events/" in tr else (None, None, "scheduled"))))
+            # 00:00 is a time not set yet (a playoff game to come)
+            out.append(Fixture(day, None if clock == "00:00" else clock, home.strip(), away.strip(), cells[-1] or None, *((int(score[1]), int(score[2]), "live") if score and "/Game/Events/" in tr else (None, None, "scheduled"))))
     return out
 
 

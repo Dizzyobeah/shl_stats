@@ -510,6 +510,8 @@ class Importer:
 
     def settle(self, f: Fixture, now: datetime) -> Fixture:
         """A Swehockey game with a result is live until its start plus a game's length, then final."""
+        if f.starts is None:
+            return f
         start = datetime.fromisoformat(f"{f.played_on}T{f.starts}").replace(tzinfo=now.tzinfo)
         return replace(f, state="final") if f.state == "live" and now >= start + timedelta(minutes=self.GAME_LENGTH) else f
 

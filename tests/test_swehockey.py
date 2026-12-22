@@ -105,6 +105,11 @@ def test_fixtures_are_every_game_row_with_a_time_the_played_ones_with_their_scor
         Fixture("2026-10-09", "20:00", "Luleå HF", "Rögle BK", "Coop Norrbotten Arena")]
 
 
+def test_fixtures_with_the_time_00_00_have_no_start_time_yet():
+    tr = "<tr><td>2027-03-08</td><td>00:00</td><td>PL. 10 HockeyAllsvenskan - PL. 7 HockeyAllsvenskan</td><td> </td><td> </td><td> </td><td> </td></tr>"
+    assert swehockey.fixtures("<table>" + tr + "</table>") == [Fixture("2027-03-08", None, "PL. 10 HockeyAllsvenskan", "PL. 7 HockeyAllsvenskan")]
+
+
 def test_fixtures_read_a_date_and_time_in_one_cell_and_drop_the_group_column():
     head = "<tr><th>Round</th><th>Date</th><th>Game</th><th>Result</th><th>Venue</th><th>Group</th></tr>"
     tr = "<tr><td>5</td><td>2026-12-27 16:00</td><td>Bodens HF - Piteå HC</td><td> </td><td>HIVE Arena</td><td>Hockeyettan Norra</td></tr>"

@@ -1,6 +1,8 @@
 """One league's site (shl.se or sdhl.se): the statistics API behind its pages. The HTTP client is injectable, so tests use a fake."""
 import json
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -76,14 +78,16 @@ class LeagueSite:
 
     def club_games(self, team_uuid: str) -> dict[str, Fixture]:
         """A club's games to come and played (sports-v2/upcoming-games and played-games), by game uuid, with the score and whether the
-        game is 'pre-game' (scheduled), 'post-game' (final) or anything else (live). The start time is local although it ends in Z."""
+        game is 'pre-game' (scheduled), 'post-game' (final) or anything else (live). `startDateTime` is UTC (shl.se's weekday games start
+        at 18:00Z in winter: 19:00 in Sweden), so the date and start are Swedish time, summer and winter time included."""
         out = {}
         for ep, key in (("upcoming-games", "upcomingGames"), ("played-games", "playedGames")):
             data = self._get(f"{self.league.site}/api/sports-v2/{ep}/{team_uuid}", params={"gamePlace": ""}).json()
             for g in data.get(key, []):
                 h, a, state = g["homeTeamInfo"], g["awayTeamInfo"], {"pre-game": "scheduled", "post-game": "final"}.get(g["state"], "live")
                 goals = lambda t: int(t["score"]) if str(t.get("score")).isdigit() else None
-                out[g["uuid"]] = Fixture(g["startDateTime"][:10], g["startDateTime"][11:16], h["names"]["short"], a["names"]["short"], (g.get("venueInfo") or {}).get("name"),
+                start = datetime.fromisoformat(g["startDateTime"].replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Stockholm"))
+                out[g["uuid"]] = Fixture(start.date().isoformat(), start.strftime("%H:%M"), h["names"]["short"], a["names"]["short"], (g.get("venueInfo") or {}).get("name"),
                                          goals(h), goals(a), state, "so" if g.get("shootout") else "ot" if g.get("overtime") else None,
                                          home_uuid=h["uuid"], away_uuid=a["uuid"])
         return out

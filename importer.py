@@ -736,10 +736,12 @@ class LiveSync:
     started and is not final (until it is over, or LIVE_WINDOW has passed), reads that league's games again, so the banner shows the live
     score; a later game starts the next round of reads, and between games nothing is fetched. Each league has its own LiveSync (own thread
     and connection), so a league never waits for another or for the full refreshes; the session lock `live:<league>` lets only one
-    importer instance run a league's."""
+    importer instance run a league's. It also loads the whole schedule when none is stored (a fresh start, or playoff games published
+    since the daily refresh), looking again at most once an hour, so the banner never waits for a league's next full refresh."""
 
     def __init__(self, importer: Importer, league: str, interval: float = LIVE_SECONDS, now=local_now) -> None:
         self.importer, self.store, self.league, self.interval, self.now = importer, importer.store, league, interval, now
+        self.looked: datetime | None = None  # when the schedule was last looked for
 
     @staticmethod
     def due(fixtures: list[Fixture], now: datetime) -> bool:
@@ -747,11 +749,15 @@ class LiveSync:
         return any(f.state != "final" and f.start_minute is not None and f.start_minute <= minute < f.start_minute + LIVE_WINDOW for f in fixtures)
 
     def tick(self) -> bool:
-        """Read today's games if one is on; True when it did."""
+        """Read today's games if one is on (True); else, if no game is stored from today on, load the whole schedule (at most hourly)."""
         now = self.now()
         today = now.date().isoformat()
         rows = self.store.fixtures_on(self.league, today)
         if not self.due(rows, now):
+            if self.looked is None or now - self.looked >= timedelta(hours=1):
+                self.looked = now
+                if not self.store.fixtures_from(self.league, today):
+                    self.importer.sync_fixtures(self.league, today)
             return False
         ids = [i for f in rows for i in (f.home_id, f.away_id)]
         clubs = {self.store.team_uuid(i) for i in ids} if all(ids) else None  # only the clubs playing today (all of them if one is unknown)

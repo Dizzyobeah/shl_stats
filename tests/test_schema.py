@@ -31,3 +31,15 @@ def test_the_stage_checks_list_exactly_the_stages_the_views_label():
     from views import STAGE
     checks = re.findall(r"CHECK \(stage IN \(([^)]*)\)\)", (ROOT / "schema.sql").read_text())
     assert checks and all(set(re.findall(r"'(\w+)'", c)) == set(STAGE) for c in checks)
+
+
+def test_a_stat_row_is_unique_per_athlete_not_only_per_name_and_club():
+    """shl.se 1990/91 lists a forward and a goalie called Magnus Lindberg at SSK: two athletes, one name and club."""
+    migration = (ROOT / "migrations" / "0012_athlete_id.sql").read_text()
+    assert migration.count("UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, athlete_id, player_name, team_code)") == 2
+
+
+def test_a_stat_row_is_also_unique_per_birthdate():
+    migration = (ROOT / "migrations" / "0013_birthdate.sql").read_text()
+    assert "ADD COLUMN IF NOT EXISTS born" in migration
+    assert migration.count("UNIQUE NULLS NOT DISTINCT (league, season, stage, player_uuid, athlete_id, born, player_name, team_code)") == 2

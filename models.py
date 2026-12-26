@@ -307,6 +307,11 @@ def _team(x: dict) -> str:
     return (x["info"].get("team") or {}).get("code") or x["info"].get("teamCode") or "?"
 
 
+def _born(info: dict) -> str | None:
+    """The site's birthdate ('N/A' for old seasons)."""
+    return info["birthDate"] if re.fullmatch(r"\d{4}-\d\d-\d\d", info.get("birthDate") or "") else None
+
+
 def _team_uuid(x: dict) -> str | None:
     """The club's uuid, the id the standings and team pages use (SDHL's feed has it too)."""
     return (x["info"].get("team") or {}).get("uuid")
@@ -381,18 +386,20 @@ class Skater(_Stat):
     plus_minus: int | None = None
     toi_seconds: int | None = None
     team_uuid: str | None = None  # the club's uuid (team pages); NULL for Swehockey rows
+    athlete_id: str | None = None  # the league site's numeric athlete id: the only id old seasons have; NULL for Swehockey rows
+    born: str | None = None  # birthdate (YYYY-MM-DD): the site's, or the one Swehockey's roster gives; with the name it identifies a player
 
     @classmethod
     def from_api(cls, league: League, x: dict) -> Skater:
         i = x["info"]
         return cls(i["fullName"].strip(), _team(x), i.get("uuid"), x["GP"], x["TP"], x["G"], x["A"], x["PIM"], x["GWG"], x["PPG"], x["SOG"],
                    x["Hits"] if league.has_hits else None, x["BkS"] if league.has_hits else None,
-                   x["Plus"], x["Minus"], x["PlusMinus"], mmss_to_seconds(x.get("TOI_GP")), team_uuid=_team_uuid(x))
+                   x["Plus"], x["Minus"], x["PlusMinus"], mmss_to_seconds(x.get("TOI_GP")), team_uuid=_team_uuid(x), athlete_id=i.get("athleteId"), born=_born(i))
 
     @classmethod
     def from_swehockey(cls, x, team_code: str) -> Skater:
         """From a swehockey.SweSkater."""
-        return cls(x.name, team_code, None, x.gp, x.tp, x.g, x.a, x.pim, x.gwg, x.ppg, x.sog, plus=x.plus, minus=x.minus, plus_minus=x.plus_minus)
+        return cls(x.name, team_code, None, x.gp, x.tp, x.g, x.a, x.pim, x.gwg, x.ppg, x.sog, plus=x.plus, minus=x.minus, plus_minus=x.plus_minus, born=x.born)
 
 
 @dataclass(frozen=True)
@@ -412,17 +419,19 @@ class Goalie(_Stat):
     mip_seconds: int | None = None
     valid_ranking: bool = False
     team_uuid: str | None = None
+    athlete_id: str | None = None
+    born: str | None = None
 
     @classmethod
     def from_api(cls, league: League, x: dict) -> Goalie:
         i = x["info"]
         return cls(i["fullName"].strip(), _team(x), i.get("uuid"), x["GP"], x["GPI"], x["SVS"], x["GA"], x["W"], x["T"], x["L"], x["SO"],
-                   mmss_to_seconds(x["MIP"]), bool(x.get("ValidRanking")), team_uuid=_team_uuid(x))
+                   mmss_to_seconds(x["MIP"]), bool(x.get("ValidRanking")), team_uuid=_team_uuid(x), athlete_id=i.get("athleteId"), born=_born(i))
 
     @classmethod
     def from_swehockey(cls, x, team_code: str) -> Goalie:
         """From a swehockey.SweGoalie (it has no ties column)."""
-        return cls(x.name, team_code, None, x.gp, x.gpi, x.svs, x.ga, x.w, None, x.l, x.so, x.mip, x.ranked)
+        return cls(x.name, team_code, None, x.gp, x.gpi, x.svs, x.ga, x.w, None, x.l, x.so, x.mip, x.ranked, born=x.born)
 
 
 def _int_value(x: dict | None) -> int | None:

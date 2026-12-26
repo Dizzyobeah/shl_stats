@@ -318,3 +318,13 @@ def test_sm_league_is_the_league_whose_final_a_clubs_titles_come_from_whatever_s
     assert [sm_league(k) for k in ("shl", "sdhl", "hockeyallsvenskan", "hockeyettan", "hockeyettan_norra", "ndhl", "ndhl_sodra")] == [
         "shl", "sdhl", "shl", "shl", "shl", "sdhl", "sdhl"]
     assert sm_league("u19") is None  # juniors have no SM final of their own here
+
+
+def test_stat_rows_carry_the_birthdate_from_the_site_or_the_roster():
+    x = {"info": {"uuid": "u", "fullName": "Ann", "birthDate": "1990-05-06", "team": {"code": "AAA"}}, "GP": 1, "TP": 2, "G": 1, "A": 1, "PIM": 0, "GWG": 0,
+         "PPG": 0, "SOG": 3, "Hits": 5, "BkS": 6, "Plus": 1, "Minus": 0, "PlusMinus": 1, "TOI_GP": "18:58"}
+    assert Skater.from_api(LEAGUES["shl"], x).born == "1990-05-06"
+    x["info"]["birthDate"] = "N/A"   # old seasons
+    assert Skater.from_api(LEAGUES["shl"], x).born is None
+    assert Skater.from_swehockey(SweSkater("Alpha HC", "Ann", born="1990-05-06"), "ALP").born == "1990-05-06"
+    assert Goalie.from_swehockey(SweGoalie("Alpha HC", "Gus", born="1980-01-02"), "ALP").born == "1980-01-02"

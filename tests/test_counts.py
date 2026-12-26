@@ -63,17 +63,53 @@ Z = dict(gp=0, tp=0, g=0, a=0, pim=0, gwg=0, ppg=0, sog=0, hits=0, bks=0, plus=0
 
 def test_skater_careers_join_idless_rows_and_weight_toi():
     rows = [
-        {**Z, "season": "1990/1991", "player_uuid": None, "player_name": "Ann", "team_code": "AAA", "gp": 10, "tp": 5, "g": 2},          # old season, no id
-        {**Z, "season": "2010/2011", "player_uuid": "u1", "player_name": "Ann", "team_code": "BBB", "gp": 30, "tp": 20, "g": 9, "toi_seconds": 1200},
+        {**Z, "season": "2009/2010", "player_uuid": None, "player_name": "Ann", "team_code": "AAA", "gp": 10, "tp": 5, "g": 2},          # no id, same club the next season
+        {**Z, "season": "2010/2011", "player_uuid": "u1", "player_name": "Ann", "team_code": "AAA", "gp": 30, "tp": 20, "g": 9, "toi_seconds": 1200},
         {**Z, "season": "2010/2011", "player_uuid": None, "player_name": "Bob", "team_code": "AAA", "gp": 40, "tp": 30, "g": 1},
         {**Z, "season": "2010/2011", "player_uuid": "x", "player_name": "Cy", "team_code": "AAA"},
         {**Z, "season": "2011/2012", "player_uuid": "y", "player_name": "Cy", "team_code": "AAA"},   # two different Cys
-        {**Z, "season": "2000/2001", "player_uuid": None, "player_name": "Cy", "team_code": "AAA", "tp": 1},  # ambiguous, stays its own
+        {**Z, "season": "2000/2001", "player_uuid": None, "player_name": "Cy", "team_code": "AAA", "tp": 1},  # far from both, stays its own
     ]
     r = SkaterBook(rows).careers()
     ann = next(p for p in r if p.name == "Ann")
-    assert (ann.tp, ann.gp, ann.teams, ann.toi) == (25, 40, ["AAA", "BBB"], 1200)   # id-less row merged
+    assert (ann.tp, ann.gp, ann.teams, ann.toi) == (25, 40, ["AAA"], 1200)   # id-less row merged
     assert r[0].name == "Bob" and r[0].rank == 1 and sum(p.name == "Cy" for p in r) == 3 and r[0].tppg == 75  # hundredths
+
+
+def test_idless_namesakes_are_not_merged():
+    """Old seasons have no player id: two Stefan Nilssons on different clubs in one season are two people, and an
+    id-less row twenty years before an id'd namesake is not that namesake."""
+    def row(season, team, tp, uuid=None):
+        return {**Z, "season": season, "player_uuid": uuid, "player_name": "Stefan", "team_code": team, "gp": 10, "tp": tp}
+    rows = [row("1984/1985", "LHF", 1), row("1984/1985", "IFB", 10), row("1985/1986", "LHF", 2), row("1985/1986", "IFB", 20),
+            row("1986/1987", "LHF", 3), row("1986/1987", "HV71", 30),   # HV71 is the one with no row this season: IFB's man moved
+            row("2010/2011", "XXX", 99, "u1")]
+    by_tp = {c.tp: c for c in SkaterBook(rows).careers()}
+    assert set(by_tp) == {6, 60, 99}
+    assert by_tp[99].uuid == "u1" and by_tp[6].teams == ["LHF"] and by_tp[60].teams == ["IFB", "HV71"]
+    assert len({c.uuid for c in by_tp.values() if c.uuid is None}) == 1  # id-less careers carry no uuid
+
+
+def test_athlete_ids_separate_old_players_and_link_them_to_their_uuid():
+    def row(season, team, tp, athlete, uuid=None, name="Stefan"):
+        return {**Z, "season": season, "player_uuid": uuid, "athlete_id": athlete, "player_name": name, "team_code": team, "gp": 10, "tp": tp}
+    rows = [row("1986/1987", "LHF", 1, "100"), row("1986/1987", "LIF", 10, "200"), row("1987/1988", "LHF", 2, "100"),
+            row("1999/2000", "LIF", 5, "200", "u200"),        # athlete 200 has a uuid in a later season: the old rows join it
+            row("1990/1991", "XXX", 7, None)]                 # no athlete id (Swehockey): the club heuristic still applies
+    by_tp = {c.tp: c for c in SkaterBook(rows).careers()}
+    assert set(by_tp) == {3, 15, 7} and by_tp[15].uuid == "u200" and by_tp[3].uuid is None and by_tp[3].teams == ["LHF"]
+
+
+def test_birthdate_keeps_a_mover_whole_and_two_same_name_forwards_apart():
+    """Rows with no uuid or athlete id (Swehockey) are one person per (name, birthdate): moving club changes nothing, and two
+    forwards with one name and one club are two people. A site row with the same name and birthdate gives them its uuid."""
+    def row(season, team, tp, born, uuid=None, name="Stefan Nilsson"):
+        return {**Z, "season": season, "player_uuid": uuid, "athlete_id": None, "born": born, "player_name": name, "team_code": team, "gp": 10, "tp": tp}
+    rows = [row("2004/2005", "AAA", 1, "1965-03-01"), row("2005/2006", "BBB", 2, "1965-03-01"), row("2012/2013", "CCC", 4, "1965-03-01"),  # mover, 8 years
+            row("2005/2006", "BBB", 20, "1971-07-09"),                                           # same name, same club, other man
+            row("2010/2011", "DDD", 8, "1980-01-01", "u1"), row("2005/2006", "EEE", 5, "1980-01-01")]   # the second joins u1 by birthdate
+    by_tp = {c.tp: c for c in SkaterBook(rows).careers()}
+    assert set(by_tp) == {7, 20, 13} and by_tp[13].uuid == "u1" and by_tp[7].teams == ["AAA", "BBB", "CCC"] and by_tp[20].uuid is None
 
 
 G = dict(gp=0, gpi=0, svs=0, ga=0, w=0, t=0, l=0, so=0, mip_seconds=0, valid_ranking=True)

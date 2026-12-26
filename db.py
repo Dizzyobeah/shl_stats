@@ -262,12 +262,17 @@ class Store:
         return {r["player_uuid"]: r["photo_url"] for r in self._q("SELECT player_uuid, photo_url FROM player WHERE league = %s AND photo_url IS NOT NULL", (league,))}
 
     def season_lines(self, kind: type, league: str, uuid: str) -> list[dict]:
-        """A player's stat rows (kind = Skater or Goalie), newest season first; the player's id-less rows of older seasons are
-        found by name, like the career totals do."""
+        """A player's stat rows (kind = Skater or Goalie), newest season first: the rows with the uuid, the rows of the same athlete id,
+        rows with no id of the same name and birthdate, and (no id, no birthdate) rows of the same name."""
         t = kind.TABLE
-        return self._q(f"""SELECT * FROM {t} WHERE league = %s AND (player_uuid = %s OR (player_uuid IS NULL AND
-                           player_name IN (SELECT player_name FROM {t} WHERE league = %s AND player_uuid = %s))) ORDER BY season DESC, stage, team_code""",
-                       (league, uuid, league, uuid))
+        return self._q(f"""SELECT * FROM {t} WHERE league = %s AND (player_uuid = %s
+                           OR athlete_id IN (SELECT athlete_id FROM {t} WHERE league = %s AND player_uuid = %s AND athlete_id IS NOT NULL)
+                           OR (player_uuid IS NULL AND athlete_id IS NULL AND born IS NOT NULL AND (player_name, born) IN
+                               (SELECT player_name, born FROM {t} WHERE league = %s AND (player_uuid = %s OR athlete_id IN
+                                (SELECT athlete_id FROM {t} WHERE league = %s AND player_uuid = %s AND athlete_id IS NOT NULL)) AND born IS NOT NULL))
+                           OR (player_uuid IS NULL AND athlete_id IS NULL AND born IS NULL AND
+                               player_name IN (SELECT player_name FROM {t} WHERE league = %s AND player_uuid = %s))) ORDER BY season DESC, stage, team_code""",
+                       (league, uuid, league, uuid, league, uuid, league, uuid, league, uuid))
 
     def game_log_rows(self, kind: type, league: str, uuid: str) -> list[dict]:
         """A player's stored game log (kind = SkaterGame or GoalieGame), newest game first."""

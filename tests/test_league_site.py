@@ -148,3 +148,27 @@ def test_club_games_start_in_swedish_time_winter_and_summer_and_across_midnight(
     assert [(k, g.played_on, g.starts) for k, g in games.items()] == [
         ("winter", "2026-12-22", "19:00"), ("summer", "2027-07-10", "20:00"), ("late", "2026-12-23", "00:30"),
         ("before", "2027-03-28", "00:30"), ("still winter", "2027-03-28", "01:30"), ("after", "2027-03-28", "03:30")]  # clocks go forward at 01:00Z on 28 March 2027
+
+
+def test_summary_rows_carry_the_athlete_id_asked_per_club_when_a_name_is_shared():
+    """Old seasons have no uuid but the response lists every athlete under a numeric id; a name that two athletes share is
+    told apart by asking for each club on its own."""
+    row = lambda name, team: {"GP": 1, "info": {"fullName": name, "team": {"uuid": team}}}
+    ath = lambda i, first, last: (str(i), {"id": i, "firstName": first, "lastName": last})
+    season = {"stats": [row("Ann Ek", "tA"), row("Stefan Nilsson", "tA"), row("Stefan Nilsson", "tB")],
+              "players": dict([ath(7, "Ann", "Ek"), ath(20, "Stefan", "Nilsson"), ath(30, "Stefan", "Nilsson")])}
+    club = lambda i, team: {"stats": [row("Stefan Nilsson", team)], "players": dict([ath(i, "Stefan", "Nilsson")])}
+    http = FakeHttp(Resp([season]), Resp([club(20, "tA")]), Resp([club(30, "tB")]))
+    rows = LeagueSite(LEAGUES["shl"], http).athlete_summary("players_summary", "ssgt", "closed")
+    assert [r["info"].get("athleteId") for r in rows] == ["7", "20", "30"]
+    assert [c[1]["params"].get("teamUuid") for c in http.calls] == [None, "tA", "tB"]
+
+
+def test_summary_athlete_id_uses_the_position_when_a_club_has_two_of_a_name():
+    """shl.se 1990/91: a forward and a goalie both called Magnus Lindberg at SSK."""
+    row = lambda pos: {"GP": 1, "info": {"fullName": "Magnus Lindberg", "position": pos, "team": {"uuid": "t"}}}
+    ath = lambda i, pos: (str(i), {"id": i, "firstName": "Magnus", "lastName": "Lindberg", "position": pos})
+    data = {"stats": [row("F"), row("Gk")], "players": dict([ath(1, "Gk"), ath(2, "F")])}
+    http = FakeHttp(Resp([data]), Resp([data]))
+    rows = LeagueSite(LEAGUES["shl"], http).athlete_summary("players_summary", "ssgt", "closed")
+    assert [r["info"]["athleteId"] for r in rows] == ["2", "1"]

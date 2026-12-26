@@ -48,18 +48,49 @@ class LeagueSite:
             return []
         return [Standing.from_api(self.league, x) for x in data["leagueStandings"]]
 
+    def _summary(self, kind: str, ssgt: str, state: str, team: str | None = None) -> dict:
+        params = {"ssgtUuid": ssgt, "moduleType": kind.split("_", 1)[1], "count": 5000, "provider": self.league.provider, "state": state}
+        data = self._get(f"{self.league.api}/stats-info/{kind}", 60, params=params | ({"teamUuid": team} if team else {})).json()
+        return data[0] if data else {"stats": []}
+
     def summary(self, kind: str, ssgt: str, state: str) -> list[dict]:
         """One season's rows from a summary table behind the stats pages: 'players_summary' or 'goalkeepers_summary'.
         Seasons before the stats exist return an empty list; a server error raises requests.HTTPError."""
-        data = self._get(f"{self.league.api}/stats-info/{kind}", 60, params={
-            "ssgtUuid": ssgt, "moduleType": kind.split("_", 1)[1], "count": 5000, "provider": self.league.provider, "state": state}).json()
-        return data[0]["stats"] if data else []
+        return self._summary(kind, ssgt, state)["stats"]
+
+    def athlete_summary(self, kind: str, ssgt: str, state: str) -> list[dict]:
+        """`summary` for players: each row's `info` also gets `athleteId`, the numeric id the response lists the athlete under (old
+        seasons have no uuid, only this id; None where the name cannot be told apart)."""
+        data = self._summary(kind, ssgt, state)
+        rows = data["stats"]
+        by_name = self._athlete_ids(data)
+        clubs: dict[str, dict] = {}
+        for r in rows:
+            name = r["info"]["fullName"].strip()
+            ids = by_name.get(name, [])
+            if len(ids) > 1:  # namesakes: the same table for one club names that club's athletes only
+                team = r["info"].get("team", {}).get("uuid")
+                if team not in clubs:
+                    clubs[team] = self._athlete_ids(self._summary(kind, ssgt, state, team)) if team else {}
+                ids = clubs[team].get(name, [])
+            if len(ids) > 1:  # still two (a forward and a goalie of one club): the position tells them apart
+                ids = [i for i in ids if i[1] == r["info"].get("position")]
+            r["info"]["athleteId"] = ids[0][0] if len(ids) == 1 else None
+        return rows
+
+    @staticmethod
+    def _athlete_ids(data: dict) -> dict[str, list[tuple[str, str | None]]]:
+        """Name -> (id, position) of the athletes of a summary response (its `players` map, keyed by the numeric id)."""
+        out: dict[str, list[tuple[str, str | None]]] = {}
+        for key, p in (data.get("players") or {}).items():
+            out.setdefault(f"{p.get('firstName', '')} {p.get('lastName', '')}".strip(), []).append((str(key), p.get("position")))
+        return out
 
     def skaters(self, ssgt: str, state: str) -> list[Skater]:
-        return [Skater.from_api(self.league, x) for x in self.summary("players_summary", ssgt, state)]
+        return [Skater.from_api(self.league, x) for x in self.athlete_summary("players_summary", ssgt, state)]
 
     def goalies(self, ssgt: str, state: str) -> list[Goalie]:
-        return [Goalie.from_api(self.league, x) for x in self.summary("goalkeepers_summary", ssgt, state)]
+        return [Goalie.from_api(self.league, x) for x in self.athlete_summary("goalkeepers_summary", ssgt, state)]
 
     def _games_module(self, ssgt: str) -> dict:
         data = self._get(f"{self.league.api}/stats-info/games_games", 60, params={

@@ -6,7 +6,7 @@ import re
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 import requests
@@ -47,6 +47,8 @@ class SweSkater:
     plus: int | None = None
     minus: int | None = None
     plus_minus: int | None = None
+    no: int | None = field(default=None, compare=False)  # shirt number, to tell namesakes apart in the roster
+    born: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class SweGoalie:
     so: int | None = None
     mip: int | None = None
     ranked: bool = False
+    no: int | None = field(default=None, compare=False)
+    born: str | None = None
 
 
 def _only(cls, x: dict) -> dict:
@@ -117,7 +121,14 @@ class Swehockey:
         return final(self.get(f"/ScheduleAndResults/Overview/{series}"))
 
     def players(self, series: int) -> tuple[list[SweSkater], list[SweGoalie]]:
-        return players_by_team(self.get(f"/Teams/Info/PlayersByTeam/{series}"))
+        """The series' players with their birthdates (from its roster page, the only id a player has here). A roster that cannot
+        be read leaves the birthdates empty: the stats are still worth having."""
+        skaters, goalies = players_by_team(self.get(f"/Teams/Info/PlayersByTeam/{series}"))
+        try:
+            entries = roster(self.get(f"/Teams/Info/TeamRoster/{series}"))
+        except requests.RequestException:
+            entries = []
+        return attach_born(skaters, entries), attach_born(goalies, entries)
 
     def schedule(self, series: int) -> list[GameRecord]:
         return schedule(self.get(f"/ScheduleAndResults/Schedule/{series}"))
@@ -258,6 +269,40 @@ def players_by_team(page: str) -> tuple[list[SweSkater], list[SweGoalie]]:
             else:
                 skaters.append(SweSkater(team, flip_name(x["name"]), **_only(SweSkater, row)))
     return skaters, goalies
+
+
+@dataclass(frozen=True)
+class RosterEntry:
+    name: str
+    born: str
+    no: int | None
+
+
+def roster(page: str) -> list[RosterEntry]:
+    """Name, birthdate and shirt number of every player of a 'Team Roster' page (columns found by their header names)."""
+    out, cols = [], None
+    for r in _rows(page):
+        if "Name" in r and "Birthdate" in r:
+            cols = (r.index("No") if "No" in r else 0, r.index("Name"), r.index("Birthdate"))
+        elif cols and len(r) > max(cols) and re.fullmatch(r"\d{4}-\d\d-\d\d", r[cols[2]]):
+            out.append(RosterEntry(flip_name(r[cols[1]]), r[cols[2]], _int(r[cols[0]])))
+    return out
+
+
+def attach_born(rows: list, entries: list[RosterEntry]) -> list:
+    """Each skater or goalie with the birthdate of the roster entry of that name (accents and case ignored). A name with two
+    birthdates (namesakes in one series) is narrowed by shirt number; if that does not settle it the birthdate stays empty."""
+    by_name: dict[str, list[RosterEntry]] = {}
+    for e in entries:
+        by_name.setdefault(name_key(e.name), []).append(e)
+    out = []
+    for r in rows:
+        cands = by_name.get(name_key(r.name), [])
+        born = {e.born for e in cands}
+        if len(born) > 1:
+            born = {e.born for e in cands if e.no == r.no}
+        out.append(replace(r, born=born.pop()) if len(born) == 1 else r)
+    return out
 
 
 def mark_ranked(goalies: list[SweGoalie]) -> list[SweGoalie]:

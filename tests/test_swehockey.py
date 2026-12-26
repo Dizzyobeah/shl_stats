@@ -234,3 +234,24 @@ def test_cup_ties_reads_each_round_of_a_series_overviews_playoff_tree_with_teams
     assert swehockey.cup_ties(CUP) == [CupTie("Quarterfinals", "Quarterfinal 1 (QF1)", "Kalix HC", "Falu IF", "2 - 1"),
                                        CupTie("Finals", "Final", "Rk #1 in Hockeyettan Norra", "Winner of QF1", "")]
     assert swehockey.cup_ties("<h2>Overview</h2><h2>Schedule and Results</h2><tr><td class=\"tdSubTitle\">Games</td></tr>") == []  # a series with a table has no tree
+
+
+def roster_page(*teams):
+    head = row("No", "Name", "Birthdate", "Position")
+    return "".join(f'<a id="{t}"> </a><table>' + head + "".join(row(no, f"<strong>{n}</strong>", b, p) for no, n, b, p in rs) + "</table>" for t, rs in teams)
+
+
+def test_roster_reads_name_birthdate_and_shirt_number():
+    page = roster_page(("Brynäs", [(21, "Nilsson, Stefan", "1965-03-01", "CE")]), ("DIF", [(5, "Nilsson, Stefan", "1971-07-09", "LD")]))
+    assert swehockey.roster(page) == [swehockey.RosterEntry("Stefan Nilsson", "1965-03-01", 21), swehockey.RosterEntry("Stefan Nilsson", "1971-07-09", 5)]
+
+
+def test_birthdates_are_attached_by_name_and_told_apart_by_shirt_number_else_left_empty():
+    r = swehockey.RosterEntry
+    roster = [r("Ann Ek", "1990-01-01", 7), r("Stefan Nilsson", "1965-03-01", 21), r("Stefan Nilsson", "1971-07-09", 5), r("Stefan Nilsson", "1971-07-09", 5),
+              r("Åsa Öst", "1980-02-02", 1), r("Bo Ek", "1990-01-01", 3), r("Bo Ek", "1991-01-01", 3)]
+    sk = lambda name, no: SweSkater("X", name, no=no)
+    got = swehockey.attach_born([sk("Ann Ek", 7), sk("Stefan Nilsson", 5), sk("Stefan Nilsson", 21), sk("Stefan Nilsson", 99), sk("Asa Ost", 1),
+                                 sk("Bo Ek", 3), sk("Nobody", 1)], roster)
+    # the same man listed twice (a traded player) is not a namesake; two with one number, or none matching, stay unknown
+    assert [g.born for g in got] == ["1990-01-01", "1971-07-09", "1965-03-01", None, "1980-02-02", None, None]

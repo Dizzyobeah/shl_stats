@@ -202,6 +202,11 @@ class GoalieCareer:
     clubs: list = field(default_factory=list)
 
 
+def _norm(name: str) -> str:
+    """A name without accents or case, to join the same player across sources."""
+    return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+
+
 class CareerBook:
     """Career totals per player over all seasons of a list of db stat rows. Subclasses say which stats to sum."""
     CAREER: type
@@ -209,26 +214,67 @@ class CareerBook:
 
     def __init__(self, rows: list[dict]) -> None:
         self.rows = rows
-        ids: dict[str, set] = {}
-        for r in rows:
-            if r["player_uuid"]:
-                ids.setdefault(r["player_name"], set()).add(r["player_uuid"])
-        self._ids = ids
+        self._athletes = {r["athlete_id"]: r["player_uuid"] for r in rows if r.get("athlete_id") and r["player_uuid"]}  # athlete id -> uuid
+        self._born_keys = {(_norm(r["player_name"]), r["born"]): self._own(r) for r in rows if r.get("born") and self._own(r)}
+        self._idless: dict[int, str] = {}  # id(row) -> key, for rows without a player id
+        self._assign_idless()
+
+    def _own(self, r: dict) -> str | None:
+        """The row's own id: the player uuid, else its athlete id (as the athlete's uuid where another season has one)."""
+        a = r.get("athlete_id")
+        return r["player_uuid"] or (self._athletes.get(a) or f"ath:{a}" if a else None)
+
+    def _known(self, r: dict) -> str | None:
+        """The row's identity where it has one: its own id, else its name and birthdate (the key of the same man in a row that has an id,
+        or `born:` + name + birthdate), which holds across clubs and tells two same-name players of one club apart."""
+        if (k := self._own(r)):
+            return k
+        b = r.get("born")
+        return self._born_keys.get((_norm(r["player_name"]), b), f"born:{r['player_name']}|{b}") if b else None
+
+    def _assign_idless(self) -> None:
+        """Seasons before ~2000 carry no player uuid but the league site gives every athlete a numeric id (`athlete_id`), which
+        keys the row. Only a row with neither (Swehockey's) is placed by this guess, since the same name is often several people. A row with no id
+        joins the person of that name who played for the same club within five seasons (an id'd player or an
+        earlier id-less chain); else, the only person of that name in the league with no row that season and none 20 years away, else the one with a row within two seasons but none that season (a move); else it
+        starts a new person. Never by name alone.
+        ponytail: a player who moves clubs while a namesake is also active may split in two; there is no id to tell."""
+        year = lambda r: int(r["season"][:4])
+        people: dict[str, list[tuple[int, str]]] = {}   # key -> (start year, club) of its rows
+        by_name: dict[str, list[str]] = {}
+        for r in self.rows:
+            if (k := self._known(r)):
+                people.setdefault(k, []).append((year(r), r["team_code"]))
+                if k not in by_name.setdefault(r["player_name"], []):
+                    by_name[r["player_name"]].append(k)
+        for r in sorted((r for r in self.rows if not self._known(r)), key=lambda r: r["season"]):
+            y, club, keys = year(r), r["team_code"], by_name.setdefault(r["player_name"], [])
+            near = [k for k in keys if any(abs(y - py) <= 2 for py, _ in people[k])]
+            same = [(min(abs(y - py) for py, pc in people[k] if pc == club and abs(y - py) <= 5), k)  # 5: some seasons have no data
+                    for k in keys if any(pc == club and abs(y - py) <= 5 for py, pc in people[k])]
+            free = [k for k in near if all(py != y for py, _ in people[k])]
+            if same:
+                key = min(same)[1]
+            elif len(keys) == 1 and all(py != y and abs(y - py) <= 20 for py, _ in people[keys[0]]):
+                key = keys[0]   # the only person of that name known in the league, with no row this season and a career that spans it
+            elif len(free) == 1:
+                key = free[0]
+            else:
+                n = sum(k.startswith("name:") for k in keys)
+                key = "name:" + r["player_name"] + (f"#{n}" if n else "")
+                keys.append(key)
+            people.setdefault(key, []).append((y, club))
+            self._idless[id(r)] = key
 
     def key(self, r: dict) -> str:
-        """Old seasons carry no player id, so a no-id row joins the one player with that exact name and an id;
-        if several share the name (or none has an id) the name itself is the key."""
-        if r["player_uuid"]:
-            return r["player_uuid"]
-        u = self._ids.get(r["player_name"], set())
-        return next(iter(u)) if len(u) == 1 else "name:" + r["player_name"]
+        return self._known(r) or self._idless[id(r)]
 
     def totals(self) -> dict[str, dict]:
         """Sums per player key, plus the teams in order of appearance. A stat no season recorded stays None (SDHL has no hits)."""
         out: dict[str, dict] = {}
         for r in sorted(self.rows, key=lambda r: r["season"]):
             key = self.key(r)
-            p = out.setdefault(key, {"name": r["player_name"], "teams": [], "clubs": {}, "uuid": None if key.startswith("name:") else key, **{k: None for k in self.SUMMED}})
+            p = out.setdefault(key, {"name": r["player_name"], "teams": [], "clubs": {}, "uuid": None if key.startswith(("name:", "ath:", "born:")) else key, **{k: None for k in self.SUMMED}})
             for k in self.SUMMED:
                 if r[k] is not None:
                     p[k] = (p[k] or 0) + r[k]
